@@ -42,7 +42,7 @@
   "studyUsingApp": "App AI connection",
   "studyUsingMcp": "MCP agent",
   "studyHintApp": "Answers written by AI are marked \"AI · not checked\" until you accept them. Runs on import and when new questions arrive.",
-  "studyHintMcp": "Your MCP agent (Claude Desktop, Cursor, Claude Code) writes the answers when you ask it. Nothing runs inside the app.",
+  "studyHintMcp": "Your MCP agent (Claude Code, Codex, Antigravity or Gemini CLI) writes the answers when you ask it. Nothing runs inside the app.",
   "studyAdd": "Add",
   "studyPractice": "Practice",
   "studyPracticeNeedsQuestions": "Add questions first to practice",

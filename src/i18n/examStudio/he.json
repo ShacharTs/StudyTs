@@ -42,7 +42,7 @@
   "studyUsingApp": "חיבור ה-AI של האפליקציה",
   "studyUsingMcp": "סוכן MCP",
   "studyHintApp": "תשובות שנכתבו על ידי AI מסומנות \"AI · לא נבדק\" עד שתאשרו אותן. הפעולה רצה בייבוא וכשמגיעות שאלות חדשות.",
-  "studyHintMcp": "סוכן ה-MCP שלכם (Claude Desktop, Cursor, Claude Code) כותב את התשובות כשמבקשים ממנו. דבר לא רץ בתוך האפליקציה.",
+  "studyHintMcp": "סוכן ה-MCP שלכם (Claude Code, Codex, Antigravity or Gemini CLI) כותב את התשובות כשמבקשים ממנו. דבר לא רץ בתוך האפליקציה.",
   "studyAdd": "הוספה",
   "studyPractice": "תרגול",
   "studyPracticeNeedsQuestions": "הוסיפו שאלות כדי לתרגל",

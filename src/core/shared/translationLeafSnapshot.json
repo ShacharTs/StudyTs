@@ -1584,8 +1584,8 @@
     "he": "תשובות שנכתבו על ידי AI מסומנות \"AI · לא נבדק\" עד שתאשרו אותן. הפעולה רצה בייבוא וכשמגיעות שאלות חדשות."
   },
   "EXAM_STUDIO_TEXT.studyHintMcp": {
-    "en": "Your MCP agent (Claude Desktop, Cursor, Claude Code) writes the answers when you ask it. Nothing runs inside the app.",
-    "he": "סוכן ה-MCP שלכם (Claude Desktop, Cursor, Claude Code) כותב את התשובות כשמבקשים ממנו. דבר לא רץ בתוך האפליקציה."
+    "en": "Your MCP agent (Claude Code, Codex, Antigravity or Gemini CLI) writes the answers when you ask it. Nothing runs inside the app.",
+    "he": "סוכן ה-MCP שלכם (Claude Code, Codex, Antigravity or Gemini CLI) כותב את התשובות כשמבקשים ממנו. דבר לא רץ בתוך האפליקציה."
   },
   "EXAM_STUDIO_TEXT.studyAdd": {
     "en": "Add",
