@@ -1,0 +1,46 @@
+.banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font: var(--type-body-small);
+}
+
+.icon {
+  flex: none;
+}
+
+.info {
+  color: var(--color-ink);
+  background: var(--ac-08);
+}
+
+.info .icon {
+  color: var(--color-primary-text);
+}
+
+.success {
+  color: var(--color-success);
+  background: var(--success-12);
+}
+
+.warning {
+  color: var(--color-warning);
+  background: var(--warning-12);
+}
+
+.danger {
+  color: var(--color-danger);
+  background: var(--danger-12);
+}
+
+.message {
+  flex: 1;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+}

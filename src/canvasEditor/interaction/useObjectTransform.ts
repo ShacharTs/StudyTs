@@ -61,7 +61,7 @@ export function useObjectRotate(objectId: string): (e: React.PointerEvent) => vo
 const VERTICAL_OR_CORNER_HANDLES: ResizeHandle[] = ['n', 's', 'ne', 'nw', 'se', 'sw'];
 const SNAP_THRESHOLD_MM = 3;
 
-/** Props a resize leaves behind: a vertical resize marks the size as manual, and any resize of a text box or table takes it off auto-fit. */
+// Props a resize leaves behind: a vertical resize marks the size as manual, and any resize of a text box or table takes it off auto-fit.
 function resizedProps(obj: SceneObject, handle: ResizeHandle): SceneObject['props'] | null {
   const vertical = VERTICAL_OR_CORNER_HANDLES.includes(handle);
   const text = obj.type === 'text' || obj.type === 'table';

@@ -1,38 +1,14 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useDesktopUpdateStatus } from './useDesktopUpdateStatus';
+import type { UpdateStatusResponse } from './updateStatusTypes';
+import { areaLog } from '../core/logger';
 
-export interface UpdateStatusInfo {
-  version: string;
-  tag: string;
-  pageUrl: string;
-  notes: string;
-}
+const updateLog = areaLog('update');
 
-export interface UpdateStatusResponse {
-  status: 'up-to-date' | 'available' | 'offline' | 'rate-limited' | 'no-releases' | 'error';
-  currentVersion: string;
-  latest?: UpdateStatusInfo;
-  mode: string;
-  checkedAt?: number;
-  throttled?: boolean;
-  pendingVersion?: string;
-  skippedVersion?: string;
-  // Desktop installer only: download progress, and whether this install type needs a manual download.
-  downloadPercent?: number;
-  manualOnly?: boolean;
-  // Desktop installer only: why the last check or download failed.
-  errorMessage?: string;
-  lastResult?: {
-    ok: boolean;
-    from: string;
-    to: string;
-    strategy: string;
-    error?: string;
-    restartRequired: boolean;
-  };
-}
+export type { UpdateStatusInfo, UpdateStatusResponse } from './updateStatusTypes';
 
 const UPDATE_POLL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const RESTART_HEALTH_POLL_MS = 2000; // between /api/health checks while the server restarts
 
 function useServerUpdateStatus() {
   const [state, setState] = useState<UpdateStatusResponse | null>(null);
@@ -47,7 +23,7 @@ function useServerUpdateStatus() {
         setState(data);
       }
     } catch {
-      // swallow network errors to avoid breaking UI
+      // A poll while the server is down or restarting: the next poll tries again, nothing to report.
     } finally {
       setLoading(false);
     }
@@ -72,8 +48,9 @@ function useServerUpdateStatus() {
       setLoading(true);
       const res = await fetch('/api/update/check', { method: 'POST' });
       if (res.ok) setState((await res.json()) as UpdateStatusResponse);
-    } catch {
-      // keep the previous state when the server is unreachable
+    } catch (err) {
+      // The previous state stays when the server is unreachable.
+      updateLog.warn('Checking for updates failed', undefined, err);
     } finally {
       setLoading(false);
     }
@@ -90,8 +67,8 @@ function useServerUpdateStatus() {
         if (res.ok) {
           setState((prev) => (prev ? { ...prev, pendingVersion: version } : null));
         }
-      } catch {
-        // ignore
+      } catch (err) {
+        updateLog.warn('Scheduling the update failed', { version }, err);
       }
     },
     [],
@@ -111,7 +88,7 @@ function useServerUpdateStatus() {
       // Wait before polling: the old server exits ~300ms after replying, and an
       // early poll would hit it and reload into a dead page.
       for (let i = 0; i < 300; i++) {
-        await new Promise((r) => setTimeout(r, 2000));
+        await new Promise((r) => setTimeout(r, RESTART_HEALTH_POLL_MS));
         try {
           const health = await fetch('/api/health');
           if (health.ok) {
@@ -138,8 +115,8 @@ function useServerUpdateStatus() {
         if (res.ok) {
           setState((prev) => (prev ? { ...prev, skippedVersion: version } : null));
         }
-      } catch {
-        // ignore
+      } catch (err) {
+        updateLog.warn('Skipping the update failed', { version }, err);
       }
     },
     [],
@@ -149,8 +126,8 @@ function useServerUpdateStatus() {
     try {
       await fetch('/api/update/clear-result', { method: 'POST' });
       setState((prev) => (prev ? { ...prev, lastResult: undefined } : null));
-    } catch {
-      // ignore
+    } catch (err) {
+      updateLog.warn('Dismissing the update result failed', undefined, err);
     }
   }, []);
 

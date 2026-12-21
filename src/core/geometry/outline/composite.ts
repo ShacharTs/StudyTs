@@ -1,10 +1,10 @@
 import type { Anchor, CompositePart, GeometryDef } from './geometryTypes';
 import type { Rect, Point } from '@core/geometry/geometryPrimitives';
 
-/** Parts thinner than this (mm) are widened for clicking, so a drawn line stays easy to grab. */
-export const MIN_PART_MM = 3;
+// Parts thinner than this (mm) are widened for clicking, so a drawn line stays easy to grab.
+const MIN_PART_MM = 3;
 
-/** Thickness (mm) a zero-width part really has on screen (its stroke): used for ports and edge snapping. */
+// Thickness (mm) a zero-width part really has on screen (its stroke): used for ports and edge snapping.
 const DRAWN_MM = 0.4;
 
 const MAX_PORTS = 8;
@@ -14,7 +14,7 @@ const BISECT_STEPS = 14;
 type HitFn = (def: GeometryDef, w: number, h: number, p: Point) => boolean;
 type AnchorsFn = (def: GeometryDef, w: number, h: number) => Anchor[];
 
-/** A part's box in the shape's own mm space, widened around its centre to at least `minMm`. */
+// A part's box in the shape's own mm space, widened around its centre to at least `minMm`.
 function partBox(part: CompositePart, w: number, h: number, minMm: number): Rect {
   const cx = (part.box.x + part.box.w / 2) * w;
   const cy = (part.box.y + part.box.h / 2) * h;
@@ -31,7 +31,7 @@ export function compositeHit(parts: CompositePart[], w: number, h: number, p: Po
   });
 }
 
-/** Anchors worth keeping on a part: a thin line only offers its two ends, not its sides or corners. */
+// Anchors worth keeping on a part: a thin line only offers its two ends, not its sides or corners.
 function usable(part: CompositePart, w: number, h: number, a: Anchor): boolean {
   const thinW = part.box.w * w < MIN_PART_MM;
   const thinH = part.box.h * h < MIN_PART_MM;
@@ -41,7 +41,7 @@ function usable(part: CompositePart, w: number, h: number, a: Anchor): boolean {
   return true;
 }
 
-/** At most 8 ports, one per direction sector around the shape centre (the outermost candidate in each sector). */
+// At most 8 ports, one per direction sector around the shape centre (the outermost candidate in each sector).
 function pickByDirection(candidates: Anchor[], w: number, h: number): Anchor[] {
   const cx = w / 2;
   const cy = h / 2;

@@ -2,6 +2,7 @@ import type { StateCreator } from 'zustand';
 import { normalizeLayers, normalizeLines, clampZoom, type DocState, type Page } from '../model/sceneModel';
 import type { Command, CommandApi } from '../commands/canvasCommands';
 import type { SaveStatus } from '../persistence/autosaver';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 export type ToolKind = 'pointer' | 'hand' | 'text' | 'shape' | 'line';
 export type PortSide =
@@ -13,9 +14,10 @@ export type PortSide =
   | 'bottom-right'
   | 'bottom-left'
   | 'top-left';
-export type TabKind = 'File' | 'Home' | 'Equation' | 'Insert' | 'Layout';
+// 'Shape Format' is contextual: the tab bar shows it only while a shape-like object is selected.
+type TabKind = 'File' | 'Home' | 'Equation' | 'Insert' | 'Layout' | 'Shape Format';
 
-export interface DraftEdge {
+interface DraftEdge {
   pageId: string;
   sourceId: string;
   /** An anchor id on the source shape, or a legacy side name. */
@@ -214,6 +216,11 @@ function backfillPage(page: Page): Page {
   return { ...page, paperSize: page.paperSize ?? 'A4' };
 }
 
+// The shape the editor keeps a loaded document in (paper sizes filled in, layers and lines normalized).
+export function normalizeDocForEditor(doc: DocState): DocState {
+  return normalizeLines(normalizeLayers({ ...doc, pages: doc.pages.map(backfillPage) }));
+}
+
 export function createDocumentSlice(initialDoc: DocState): StateCreator<DocumentSlice> {
   return (set) => ({
     doc: { ...initialDoc, pages: initialDoc.pages.map(backfillPage) },
@@ -222,12 +229,12 @@ export function createDocumentSlice(initialDoc: DocState): StateCreator<Document
     saveStatus: 'idle',
     saveError: null,
     setSaveStatus: (status, error) =>
-      set({ saveStatus: status, saveError: status === 'error' ? (error instanceof Error ? error.message : String(error)) : null }),
+      set({ saveStatus: status, saveError: status === 'error' ? errorMessage(error) : null }),
     setCurrentPageId: (id: string) => set({ currentPageId: id }),
     setSceneId: (id: string) => set({ sceneId: id }),
     loadDoc: (doc: DocState) => {
       if (!isValidDocShape(doc)) return;
-      const normalized = normalizeLines(normalizeLayers({ ...doc, pages: doc.pages.map(backfillPage) }));
+      const normalized = normalizeDocForEditor(doc);
       // A new document starts with a clean history: undo must never replay the previous document's commands.
       set({ doc: normalized, currentPageId: normalized.pages[0]?.id ?? '', history: { past: [], future: [] } } as Partial<DocumentSlice>);
     },

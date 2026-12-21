@@ -93,4 +93,4 @@ function createUpdater({
   };
 }
 
-module.exports = { canAutoInstall, createUpdater, plainNotes, REPO_RELEASES_URL };
+module.exports = { canAutoInstall, createUpdater, plainNotes };

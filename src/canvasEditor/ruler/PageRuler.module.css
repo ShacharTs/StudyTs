@@ -1,0 +1,59 @@
+/* One 22px strip under the ribbon. Read-only, so it never takes pointer input from the canvas. */
+.ruler {
+  position: relative;
+  flex: none;
+  height: 22px;
+  overflow: hidden;
+  background: var(--color-surface-2);
+  border-bottom: 1px solid var(--color-hairline);
+  color: var(--color-ink-subtle);
+  font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Placed by PageRuler from the measured page rect (left and width are set inline), so it lines up with the paper. */
+.strip {
+  position: absolute;
+  top: 0;
+  height: 100%;
+}
+
+.margin {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--color-surface-4);
+}
+
+.tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 4px;
+  background: var(--color-hairline);
+}
+
+.mid {
+  height: 7px;
+  background: var(--color-ink-subtle);
+}
+
+.major {
+  height: 10px;
+  background: var(--color-ink-subtle);
+}
+
+/* Sits above its major tick, inside the strip. A label placed inside the tick box was pushed past the
+   strip's bottom edge and cut off. */
+.label {
+  position: absolute;
+  bottom: 10px;
+  left: 2px;
+  line-height: 1;
+  font-size: 10px;
+  color: var(--color-ink-muted, var(--color-ink-subtle));
+  white-space: nowrap;
+}

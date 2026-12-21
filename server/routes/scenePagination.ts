@@ -20,13 +20,16 @@ const blocksOf = (page: Loose): Loose[] => {
   return page.blocks as Loose[];
 };
 
-/** A scene that has no pages yet is one page: turn it into page-1 (a copy of its blocks) so there is somewhere to move things from. */
+// A scene that has no pages yet is one page: its blocks move into page-1 so there is somewhere to move things from.
 function ensurePages(state: PagedState): Loose[] {
-  if (!state.pages || state.pages.length === 0) state.pages = [{ id: 'page-1', name: 'Page 1', blocks: [...state.blocks] }];
+  if (!state.pages || state.pages.length === 0) {
+    state.pages = [{ id: 'page-1', name: 'Page 1', blocks: state.blocks }];
+    state.blocks = [];
+  }
   return state.pages;
 }
 
-/** Applies a tidy pass to one page's block list in place and returns the blocks that no longer fit (already removed from the list). */
+// Applies a tidy pass to one page's block list in place and returns the blocks that do not fit any more (already removed from the list).
 function settleList(list: Loose[], options: TidyOptions): Loose[] {
   const changes = tidyLayout(list as unknown as TidyBlock[], options);
   const spilled: Loose[] = [];
@@ -41,7 +44,7 @@ function settleList(list: Loose[], options: TidyOptions): Loose[] {
   return spilled;
 }
 
-/** Puts blocks at the very top of a page's list, lifted just above anything that sits higher so they stay first in their column. */
+// Puts blocks at the very top of a page's list, lifted just above anything that sits higher so they stay first in their column.
 function placeAtTop(list: Loose[], moved: Loose[]): void {
   const tops = list.map((b) => b.y).filter((y): y is number => typeof y === 'number');
   const minY = Math.min(TOP_MARGIN, ...tops);
@@ -95,12 +98,8 @@ export function moveBlockToPage(op: MoveToPageOp, state: PagedState): string | n
   const pages = ensurePages(state);
   const fromIdx = pages.findIndex((page) => blocksOf(page).some((b) => b.id === targetId));
   if (fromIdx < 0) return `block "${targetId}" not found`;
-  let toIdx = pages.findIndex((page) => page.id === pageId);
-  if (toIdx < 0) {
-    if (!op.create) return `page "${pageId}" not found: add it first with addPage, or pass create:true`;
-    pages.splice(fromIdx + 1, 0, { id: pageId, name: `Page ${pages.length + 1}`, blocks: [] });
-    toIdx = fromIdx + 1;
-  }
+  const toIdx = targetPageIndex(pages, fromIdx, pageId, op.create);
+  if (typeof toIdx === 'string') return toIdx;
   if (toIdx === fromIdx) return null;
 
   const source = blocksOf(pages[fromIdx]);
@@ -112,4 +111,13 @@ export function moveBlockToPage(op: MoveToPageOp, state: PagedState): string | n
   else placeAtTop(target, [block]);
   settlePages(state, toIdx, true, { closeGaps: false, fitText: false });
   return null;
+}
+
+// The index of page `pageId`; a missing page is added after `fromIdx` when `create` is set, else an error message is returned.
+function targetPageIndex(pages: ReturnType<typeof ensurePages>, fromIdx: number, pageId: string, create: boolean | undefined): number | string {
+  const found = pages.findIndex((page) => page.id === pageId);
+  if (found >= 0) return found;
+  if (!create) return `page "${pageId}" not found: add it first with addPage, or pass create:true`;
+  pages.splice(fromIdx + 1, 0, { id: pageId, name: `Page ${pages.length + 1}`, blocks: [] });
+  return fromIdx + 1;
 }

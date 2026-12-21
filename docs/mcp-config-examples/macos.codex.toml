@@ -1,0 +1,8 @@
+[mcp_servers.studyts]
+command = "/Applications/StudyTs.app/Contents/MacOS/StudyTs"
+args = ["/Applications/StudyTs.app/Contents/Resources/app.asar.unpacked/dist-server/mcp/servers/studyTsServer.mjs"]
+
+[mcp_servers.studyts.env]
+ELECTRON_RUN_AS_NODE = "1"
+STUDYTS_HOME = "/Users/YOUR_NAME/Library/Application Support/StudyTs"
+DATABASE_URL = "file:/Users/YOUR_NAME/Library/Application Support/StudyTs/studyts.db"

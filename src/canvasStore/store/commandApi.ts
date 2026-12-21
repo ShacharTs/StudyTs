@@ -10,12 +10,20 @@ import {
 
 interface StateWithDoc {
   doc: DocState;
+  currentPageId?: string;
+}
+
+function pageIdIn(doc: DocState, pageId: string | undefined): string {
+  return doc.pages.some((p) => p.id === pageId) ? (pageId as string) : doc.pages[0]?.id ?? '';
 }
 
 type SetDoc = (fn: (state: StateWithDoc) => Partial<StateWithDoc>) => void;
 
 export function createCommandApi(set: SetDoc): CommandApi {
   return {
+    replaceDocRaw(doc: DocState) {
+      set((state) => ({ doc, currentPageId: pageIdIn(doc, state.currentPageId) }));
+    },
     addRaw(obj: SceneObject, pageId: string) {
       set((state) => ({
         doc: {

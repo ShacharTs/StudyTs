@@ -1,4 +1,3 @@
-// src/components/ai/AiComposer.tsx
 import React, { useRef, useState, useCallback } from 'react';
 import { Paperclip, ArrowUp, Square } from 'lucide-react';
 import { AI_TEXT } from '../../i18n/dictionary';
@@ -7,9 +6,12 @@ import { useAutosizeTextarea } from './useAutosizeTextarea';
 import { AttachmentChips } from './AttachmentChips';
 import type { AiAttachment, AttachmentRejectionItem } from './useAiAttachments';
 import type { ViewCommands } from '../../ai/context/viewCommands';
+import { Banner } from '../designNext/ui/Banner';
+import { Button } from '../designNext/ui/Button';
+import { Pill } from '../designNext/ui';
 import styles from './AiComposer.module.css';
 
-export interface QuickActionItem {
+interface QuickActionItem {
   id: string;
   label: unknown;
   prompt?: unknown;
@@ -21,6 +23,7 @@ export interface AiComposerProps {
   isSending: boolean;
   isConnected: boolean;
   busy?: boolean;
+  attachmentsPending?: boolean;
   chatInput: string;
   setChatInput: (v: string) => void;
   onSend: () => void;
@@ -35,6 +38,29 @@ export interface AiComposerProps {
   quickActions?: QuickActionItem[];
   viewCommands?: ViewCommands;
   fileInputRef?: React.RefObject<HTMLInputElement>;
+  onOpenSettings?: () => void;
+  /** The page the assistant is looking at; shown as a chip inside the composer (Figma). */
+  contextLabel?: string;
+}
+
+// Figma 08 AI Assistant · Not set up: a warning Banner over the composer with Open settings beside it.
+function SetupNotice({
+  val,
+  onOpenSettings,
+}: {
+  val: (input?: unknown) => string;
+  onOpenSettings?: () => void;
+}) {
+  const action = onOpenSettings && (
+    <Button variant="ghost" size="sm" onClick={onOpenSettings}>
+      {val(AI_TEXT.setupOpenSettings)}
+    </Button>
+  );
+  return (
+    <Banner tone="warning" actions={action}>
+      <strong dir="auto">{val(AI_TEXT.setupNoticeTitle)}</strong> <span dir="auto">{val(AI_TEXT.setupNoticeBody)}</span>
+    </Banner>
+  );
 }
 
 interface ActionButtonsProps {
@@ -177,16 +203,34 @@ function ErrorBanner({
   );
 }
 
+// An IME (Hebrew, Japanese...) uses Enter to confirm a word, so that Enter must not send.
+function isComposingKey(e: React.KeyboardEvent<HTMLTextAreaElement>): boolean {
+  return Boolean(e.nativeEvent?.isComposing)
+    || Boolean((e as unknown as { isComposing?: boolean })?.isComposing)
+    || e.keyCode === 229;
+}
+
+function composerState(input: { isSending: boolean; busy: boolean; isConnected: boolean; chatInput: string; attachmentCount: number }) {
+  const isBusy = input.isSending || input.busy;
+  return {
+    isBusy,
+    canSend: input.isConnected && !isBusy && (input.chatInput.trim().length > 0 || input.attachmentCount > 0),
+    canAttach: !isBusy && input.attachmentCount < ATTACHMENT_POLICY.maxCount,
+  };
+}
+
 export function AiComposer({
   val,
   isSending,
   isConnected,
   busy = false,
+  attachmentsPending = false,
   chatInput,
   setChatInput,
   onSend,
   onStop,
   attachments,
+  contextLabel,
   rejections,
   onAddFiles,
   onRemoveAttachment,
@@ -196,6 +240,7 @@ export function AiComposer({
   quickActions = [],
   viewCommands,
   fileInputRef: externalFileInputRef,
+  onOpenSettings,
 }: AiComposerProps) {
   const internalFileInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = externalFileInputRef || internalFileInputRef;
@@ -204,20 +249,13 @@ export function AiComposer({
 
   useAutosizeTextarea(textareaRef, chatInput);
 
-  const isBusy = isSending || busy;
-  const canSend = isConnected && !isBusy && (chatInput.trim().length > 0 || attachments.length > 0);
-  const canAttach = !isBusy && attachments.length < ATTACHMENT_POLICY.maxCount;
+  const { isBusy, canSend: ready, canAttach } = composerState({ isSending, busy, isConnected, chatInput, attachmentCount: attachments.length });
+  const canSend = ready && !attachmentsPending && rejections.length === 0;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      const isComposing =
-        Boolean(e.nativeEvent?.isComposing) ||
-        Boolean((e as unknown as { isComposing?: boolean })?.isComposing) ||
-        e.keyCode === 229;
-      if (isComposing) return;
-      e.preventDefault();
-      if (canSend) onSend();
-    }
+    if (e.key !== 'Enter' || e.shiftKey || isComposingKey(e)) return;
+    e.preventDefault();
+    if (canSend) onSend();
   };
 
   const handlePaste = useCallback(
@@ -245,6 +283,8 @@ export function AiComposer({
 
   return (
     <div className={styles.wrapper}>
+      {!isConnected && <SetupNotice val={val} onOpenSettings={onOpenSettings} />}
+
       <ComposerQuickActions
         val={val}
         isBusy={isBusy}
@@ -273,6 +313,14 @@ export function AiComposer({
         }}
         onDrop={handleDrop}
       >
+        {contextLabel && (
+          <div className={styles.contextRow}>
+            <Pill tone="neutral" showDot>
+              <span dir="auto" title={val(AI_TEXT.contextActive)}>{contextLabel}</span>
+            </Pill>
+          </div>
+        )}
+
         <AttachmentChips
           val={val}
           attachments={attachments}
@@ -289,7 +337,7 @@ export function AiComposer({
             onChange={(e) => setChatInput(e.target.value)}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
-            placeholder={val(AI_TEXT.chatPlaceholder)}
+            placeholder={val(isConnected ? AI_TEXT.chatPlaceholder : AI_TEXT.setupChatPlaceholder)}
             disabled={isBusy || !isConnected}
             dir="auto"
             rows={1}

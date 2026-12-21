@@ -9,9 +9,9 @@
 
 .topbar {
   display: flex;
-  flex: 0 0 auto;
+  /* Takes what is left above the status bar; a fixed 100% pushed the status bar below the window. */
+  flex: 1 1 auto;
   min-height: 0;
-  height: 100%;
 }
 
 .center {
@@ -28,13 +28,22 @@
   padding: 4px 12px;
   font-size: 0.8rem;
 }
-.navRow {
+/* Viewport and right column share one row below the ribbon band. The column stays at its own width. */
+.body {
   display: flex;
-  align-items: stretch;
-  flex: 0 0 auto;
-}
-
-.navRow > :first-child {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
+}
+
+.body > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* The page area: holds the viewport and the floating tool dock over it. */
+.stage {
+  position: relative;
+  display: flex;
+  min-height: 0;
 }

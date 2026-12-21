@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { isPrimaryPress } from '../interaction/isPrimaryPress';
 import { useIsSelected, useObject, setProp, useCanvasStore, type SceneObject } from '@canvasStore';
+import { useTranslation } from '@i18n';
 import {
   computeArrowGeometry,
   readArrowStyleProps,
@@ -100,6 +101,7 @@ const LABEL_MAX_LINES = 3;
 
 function EdgeLabel({ objId, label, x, y, fontMm, color }: EdgeLabelProps) {
   const [editing, setEditing] = useState(false);
+  const { val } = useTranslation();
   const boxHeight = fontMm * 1.3 * LABEL_MAX_LINES + 2;
   // CSS lengths inside the svg are user units, so a size in `mm` here would be 3.78x larger than intended.
   const textStyle = { fontSize: `${fontMm}px`, color } as React.CSSProperties;
@@ -114,6 +116,7 @@ function EdgeLabel({ objId, label, x, y, fontMm, color }: EdgeLabelProps) {
       <div className={styles.edgeLabelRow}>
         {editing ? (
           <input
+            aria-label={val({ key: 'canvasBlocks.connectors.labelInput' })}
             autoFocus
             defaultValue={label}
             className={styles.edgeInput}
@@ -163,8 +166,10 @@ export function ConnectorView({
   const markerStartId = `arrow-start-${obj.id}`;
   const markerEndId = `arrow-end-${obj.id}`;
 
+  // Unbound lines must bubble up so the object frame can select and drag them; bound ones follow their shapes.
+  const isBound = Boolean(sourceId || targetId);
   const onHitPointerDown = (e: React.PointerEvent) => {
-    if (!isPrimaryPress(e)) return;
+    if (!isPrimaryPress(e) || !isBound) return;
     e.stopPropagation();
     useCanvasStore.getState().select([obj.id]);
   };

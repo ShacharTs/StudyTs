@@ -4,7 +4,6 @@ generator client {
 
 datasource db {
   provider = "sqlite"
-  url      = env("DATABASE_URL")
 }
 
 model Course {
@@ -20,8 +19,24 @@ model Course {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   weeks       Week[]
+  aiFiles     CourseAiFile[]
 
   @@map("courses")
+}
+
+model CourseAiFile {
+  id          String   @id @default(cuid())
+  courseId    String   @map("course_id")
+  name        String
+  hash        String
+  size        Int
+  storagePath String?  @map("storage_path")
+  bytes       Bytes
+  createdAt   DateTime @default(now()) @map("created_at")
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, hash])
+  @@map("course_ai_files")
 }
 
 model Week {
@@ -63,6 +78,11 @@ model SceneHistory {
   id        Int      @id @default(autoincrement())
   topicId   Int      @map("topic_id")
   scene     Json
+  // Only in versions kept before the editor cache was dropped (stage 6): the editor's own copy, which a restore turns
+  // into a scene. Also holds a cached doc moved here by that migration (source "cache") until startup applies it.
+  editorDoc Json?    @map("editor_doc")
+  // What replaced this state: ai, external (MCP or a data/ file), manual (editing checkpoint), restore, or cache.
+  source    String   @default("ai")
   createdAt DateTime @default(now()) @map("created_at")
   topic     Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
 
@@ -77,15 +97,6 @@ model ChatSession {
   updatedAt          DateTime @updatedAt @map("updated_at")
 
   @@map("chat_sessions")
-}
-
-model CanvasStoreDoc {
-  id        String   @id @default(cuid())
-  key       String   @unique
-  doc       Json
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  @@map("canvas_store_docs")
 }
 
 model VisualSpecDoc {

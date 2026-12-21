@@ -1,4 +1,10 @@
+/* Token colours are scoped here, not in the global theme: the dark values are the default
+   because the app defaults to dark, and the light override keeps contrast on white. */
 .container {
+  --code-token-keyword: #c792ea;
+  --code-token-string: #c3e88d;
+  --code-token-comment: #7d8590;
+  --code-token-number: #f78c6c;
   margin: 8px 0;
   background: var(--color-surface-2);
   border: 1px solid var(--border-card);
@@ -36,7 +42,7 @@
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 11px;
-  transition: all 0.15s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
 }
 
 .copyBtn:hover {
@@ -60,4 +66,28 @@
   color: var(--text-1);
   direction: ltr !important;
   unicode-bidi: isolate !important;
+}
+
+:global(:root[data-theme='light']) .container {
+  --code-token-keyword: #7e3fb5;
+  --code-token-string: #2f7d32;
+  --code-token-comment: #6e7781;
+  --code-token-number: #b8500f;
+}
+
+.keyword {
+  color: var(--code-token-keyword);
+}
+
+.string {
+  color: var(--code-token-string);
+}
+
+.comment {
+  color: var(--code-token-comment);
+  font-style: italic;
+}
+
+.number {
+  color: var(--code-token-number);
 }

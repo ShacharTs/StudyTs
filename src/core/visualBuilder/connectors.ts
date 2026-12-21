@@ -1,11 +1,12 @@
 import type { Point } from '../geometry/geometryPrimitives';
 import { flattenPath, pointAtFraction } from '../geometry/pathSegments';
-import type { BuilderSide, LinkRoute, VisualElementBuilder, VisualElementSpec, VisualSpec } from '../types/visualSpec';
+import { UNTIMED, type BuilderSide, type LinkRoute, type VisualElementBuilder, type ClipVisualElementSpec as VisualElementSpec, type ClipVisualSpec as VisualSpec } from '../types/visualSpec';
 import { DEFAULT_SHAPE_COLOR, GLOW_OFF } from './builderColors';
 import { nextId } from './builderIds';
 import { boxCenter, elementBox, endLabelBox, headPath, linePath, round, type ArrowHeadStyle } from './builderGeometry';
 import { elementPortPoint } from './elementPortPoint';
 import type { GeometryBox } from './builderGeometry';
+import { followOwners } from '../visualTimeline/effectOverlays';
 
 type LinkData = NonNullable<VisualElementBuilder['link']>;
 
@@ -177,31 +178,51 @@ function loopSide(el: VisualElementSpec, shape: VisualElementSpec): number {
   return Math.atan2(Number(y) - centre.y, Number(x) - centre.x) + LOOP_HALF_ANGLE;
 }
 
+// Angles used by links that already touch `shape`: toward the other shape, and the arc swept by a chosen port.
+function linkAngles(elements: VisualElementSpec[], shape: VisualElementSpec, centre: Point): number[] {
+  return elements.flatMap((el) => anglesOfLink(el, elements, shape, centre));
+}
+
+// For a link that touches `shape` (and is not a loop): the id at its far end and the port it leaves `shape` by.
+function linkEndsAt(el: VisualElementSpec, shape: VisualElementSpec): { otherId: string; port?: BuilderSide } | null {
+  const link = el.builder?.link;
+  if (!link || link.from === link.to || (link.from !== shape.id && link.to !== shape.id)) return null;
+  const mine = link.from === shape.id;
+  return { otherId: mine ? link.to : link.from, port: mine ? link.fromPort : link.toPort };
+}
+
+function anglesOfLink(el: VisualElementSpec, elements: VisualElementSpec[], shape: VisualElementSpec, centre: Point): number[] {
+  const ends = linkEndsAt(el, shape);
+  if (!ends) return [];
+  const { otherId, port } = ends;
+  const other = elements.find((candidate) => candidate.id === otherId);
+  const taken: number[] = port ? [SIDE_ANGLE[port]] : [];
+  if (!other) return taken;
+  const target = boxCenter(elementBox(other));
+  const toward = Math.atan2(target.y - centre.y, target.x - centre.x);
+  // An arc leaving by a port bends toward the other shape, so it sweeps the angle between the two.
+  return [...taken, toward, ...(port ? [angleBetween(SIDE_ANGLE[port], toward)] : [])];
+}
+
+const angleBetween = (a: number, b: number): number => Math.atan2(Math.sin(a) + Math.sin(b), Math.cos(a) + Math.cos(b));
+
+// Angles toward loose shapes close enough to crowd a loop.
+function neighbourAngles(elements: VisualElementSpec[], shape: VisualElementSpec, centre: Point): number[] {
+  const taken: number[] = [];
+  const near = Math.max(elementBox(shape).w, elementBox(shape).h) * LOOP_NEIGHBOUR_RANGE;
+  elements.forEach((el) => {
+    if (el.id === shape.id || el.builder?.link || el.builder?.parent) return;
+    const target = boxCenter(elementBox(el));
+    if (Math.hypot(target.x - centre.x, target.y - centre.y) <= near) taken.push(Math.atan2(target.y - centre.y, target.x - centre.x));
+  });
+  return taken;
+}
+
 // The side of a shape no other link uses, so a loop never lands on an arc: sides facing a neighbour, a chosen port or another loop are avoided, the top is preferred.
 function freeLoopAngle(elements: VisualElementSpec[], shape: VisualElementSpec): number {
   const centre = boxCenter(elementBox(shape));
   const taken: number[] = elements.filter((el) => isLoopOn(el, shape)).map((el) => loopSide(el, shape));
-  elements.forEach((el) => {
-    const link = el.builder?.link;
-    if (!link || link.from === link.to || (link.from !== shape.id && link.to !== shape.id)) return;
-    const otherId = link.from === shape.id ? link.to : link.from;
-    const port = link.from === shape.id ? link.fromPort : link.toPort;
-    const other = elements.find((candidate) => candidate.id === otherId);
-    if (port) taken.push(SIDE_ANGLE[port]);
-    if (other) {
-      const target = boxCenter(elementBox(other));
-      const toward = Math.atan2(target.y - centre.y, target.x - centre.x);
-      taken.push(toward);
-      // An arc leaving by a port bends toward the other shape, so it sweeps the angle between the two.
-      if (port) taken.push(Math.atan2(Math.sin(SIDE_ANGLE[port]) + Math.sin(toward), Math.cos(SIDE_ANGLE[port]) + Math.cos(toward)));
-    }
-  });
-  const near = Math.max(elementBox(shape).w, elementBox(shape).h) * LOOP_NEIGHBOUR_RANGE;
-  elements.forEach((el) => {
-    if (el.id === shape.id || el.builder?.link || el.builder?.parent || el.builder?.say) return;
-    const target = boxCenter(elementBox(el));
-    if (Math.hypot(target.x - centre.x, target.y - centre.y) <= near) taken.push(Math.atan2(target.y - centre.y, target.x - centre.x));
-  });
+  taken.push(...linkAngles(elements, shape, centre), ...neighbourAngles(elements, shape, centre));
   if (taken.length === 0) return LOOP_CANDIDATES[0];
   const score = (angle: number): number => Math.min(...taken.map((used) => angleGap(angle, used)));
   return LOOP_CANDIDATES.reduce((best, angle) => (score(angle) > score(best) + 1e-6 ? angle : best), LOOP_CANDIDATES[0]);
@@ -261,7 +282,7 @@ function segmentTouchesBox(p: Point, q: Point, box: GeometryBox): boolean {
 
 // Labels and link parts belong to their owner, so only free shapes can sit on a chord.
 const isObstacle = (el: VisualElementSpec, from: VisualElementSpec, to: VisualElementSpec): boolean =>
-  el.id !== from.id && el.id !== to.id && !el.builder?.link && !el.builder?.parent && !el.builder?.say;
+  el.id !== from.id && el.id !== to.id && !el.builder?.link && !el.builder?.parent;
 
 // A straight chord that runs through another shape would cross its body and its label; a bow of this size clears the blocker.
 const OBSTACLE_CLEARANCE = 30;
@@ -303,7 +324,7 @@ export function connectShapes(spec: VisualSpec, fromId: string, toId: string, ar
   if (!from || !to || !canConnect(spec, from, to)) return null;
   const id = nextId('link', spec.elements.map((el) => el.id));
   const data = linkData(fromId, toId, arrow, placement);
-  const link: VisualElementSpec = {
+  const link: VisualElementSpec = { timing: UNTIMED,
     id,
     kind: 'path',
     attrs: { d: connectorPath(from, to, data, { elements: spec.elements }) },
@@ -367,19 +388,6 @@ function placeLabels(elements: VisualElementSpec[]): VisualElementSpec[] {
   });
 }
 
-export const BEND_LIMIT = 120;
-
-// Zero is the default straight link, so it is stored as no bend at all.
-export function setLinkBend(spec: VisualSpec, linkId: string, bend: number): VisualSpec {
-  const clamped = Math.max(-BEND_LIMIT, Math.min(BEND_LIMIT, Math.round(bend)));
-  const elements = spec.elements.map((el) => {
-    if (el.id !== linkId || !el.builder?.link) return el;
-    const link = { ...el.builder.link, bend: clamped === 0 ? undefined : clamped };
-    return { ...el, builder: { ...el.builder, link } };
-  });
-  return rerouteLinks({ ...spec, elements });
-}
-
 // Recomputes every connector from its shapes' current positions; a connector whose shape is gone is removed.
 export function rerouteLinks(spec: VisualSpec): VisualSpec {
   const byId = new Map(spec.elements.map((el) => [el.id, el]));
@@ -392,7 +400,7 @@ export function rerouteLinks(spec: VisualSpec): VisualSpec {
     const others = spec.elements.filter((other) => other.id !== el.id);
     return [{ ...el, attrs: { ...el.attrs, d: connectorPath(from, to, link, { elements: others, current: el }) } }];
   });
-  return { ...spec, elements: placeLabels(elements) };
+  return { ...spec, elements: followOwners(placeLabels(elements)) };
 }
 
 export function setLinkArrow(spec: VisualSpec, linkId: string, arrow: boolean): VisualSpec {
@@ -403,32 +411,12 @@ export function setLinkArrow(spec: VisualSpec, linkId: string, arrow: boolean): 
   return rerouteLinks({ ...spec, elements });
 }
 
-function updateLink(spec: VisualSpec, linkId: string, link: LinkData): VisualSpec {
-  const elements = spec.elements.map((el) => (el.id === linkId ? { ...el, builder: { ...el.builder, link } } : el));
-  return rerouteLinks({ ...spec, elements });
-}
-
-export function setLinkRoute(spec: VisualSpec, linkId: string, route: LinkRoute): VisualSpec {
-  const link = spec.elements.find((el) => el.id === linkId)?.builder?.link;
-  if (!link) return spec;
-  return updateLink(spec, linkId, { ...link, route });
-}
-
-export function reverseLink(spec: VisualSpec, linkId: string): VisualSpec {
-  const link = spec.elements.find((el) => el.id === linkId)?.builder?.link;
-  if (!link) return spec;
-  const { fromPort, toPort, labelStart, labelEnd, ...rest } = link;
-  const swapped = { ...rest, from: link.to, to: link.from, ...(toPort && { fromPort: toPort }), ...(fromPort && { toPort: fromPort }), ...(labelEnd && { labelStart: labelEnd }), ...(labelStart && { labelEnd: labelStart }) };
-  const next = updateLink(spec, linkId, swapped);
-  const content = new Map([[`${linkId}-label-start`, labelEnd], [`${linkId}-label-end`, labelStart]]);
-  return { ...next, elements: next.elements.map((el) => (content.has(el.id) ? { ...el, content: content.get(el.id) } : el)) };
-}
-
 function linkLabel(id: string, linkId: string, text: string, box: GeometryBox): VisualElementSpec {
   return {
+    timing: UNTIMED,
     id,
     kind: 'math',
-    attrs: { x: round(box.x), y: round(box.y), width: LABEL_SIZE.w, height: LABEL_SIZE.h },
+    attrs: { x: round(box.x), y: round(box.y), width: round(box.w), height: round(box.h) },
     content: text,
     style: { color: 'var(--text-primary)', '--label-size': '0.9rem' },
     builder: { shape: 'text', parent: linkId },
@@ -444,22 +432,4 @@ export function setLinkLabel(spec: VisualSpec, linkId: string, text: string): Vi
   const existing = spec.elements.find((el) => el.id === id);
   const label = { ...(existing ?? linkLabel(id, linkId, text, labelPlace(link, undefined, text))), content: text };
   return { ...spec, elements: placeLabels([...others, label]) };
-}
-
-// Sets or clears the text near one end of a link; the text is mirrored in builder.link so it survives a re-route.
-export function setLinkEndLabel(spec: VisualSpec, linkId: string, end: LinkEnd, text: string): VisualSpec {
-  const link = spec.elements.find((el) => el.id === linkId);
-  if (!link?.builder?.link) return spec;
-  const field = end === 'start' ? 'labelStart' : 'labelEnd';
-  const data = { ...link.builder.link };
-  const id = `${linkId}-label-${end}`;
-  const others = spec.elements.filter((el) => el.id !== id).map((el) => (el.id === linkId ? { ...el, builder: { ...el.builder, link: data } } : el));
-  if (text.trim() === '') {
-    delete data[field];
-    return { ...spec, elements: others };
-  }
-  data[field] = text;
-  const existing = spec.elements.find((el) => el.id === id);
-  const label = { ...(existing ?? linkLabel(id, linkId, text, endLabelPlace(link, end))), content: text };
-  return { ...spec, elements: [...others, label] };
 }

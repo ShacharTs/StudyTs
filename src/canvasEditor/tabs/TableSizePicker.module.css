@@ -4,7 +4,7 @@
 
 .popover {
   position: fixed;
-  z-index: 10000;
+  z-index: var(--z-popover);
   padding: 8px;
   background: var(--color-surface-3);
   border: 1px solid var(--color-hairline);

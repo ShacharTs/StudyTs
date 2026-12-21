@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 
 import type { McpServerStatus, McpServerConfig, McpTool } from '@core/shared/mcpTypes';
-export type { McpServerStatus, McpServerConfig, McpTool };
+import { errorMessage } from '@core/shared/valueHelpers';
+export type { McpServerConfig };
 
 export interface McpServerRuntimeState {
   config: McpServerConfig;
@@ -39,7 +40,7 @@ export function useMcpManagement(fetchFn: typeof fetch = fetch) {
       setServers(data.servers || []);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -58,7 +59,7 @@ export function useMcpManagement(fetchFn: typeof fetch = fetch) {
       await safeJsonParse(res);
       await refreshServers();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setActionLoading(null);
     }
@@ -80,7 +81,7 @@ export function useMcpManagement(fetchFn: typeof fetch = fetch) {
       await safeJsonParse(res);
       await refreshServers();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
       throw err;
     } finally {
       setLoading(false);
@@ -95,7 +96,7 @@ export function useMcpManagement(fetchFn: typeof fetch = fetch) {
       await safeJsonParse(res);
       await refreshServers();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorMessage(err));
     } finally {
       setActionLoading(null);
     }

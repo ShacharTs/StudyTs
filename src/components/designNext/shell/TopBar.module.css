@@ -1,0 +1,156 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-header);
+  /* Start, centre search, end. The two side columns are equal so the search sits in the middle of the bar. */
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--next-bar-h, 40px);
+  padding-inline: var(--space-3);
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-surface-1);
+}
+
+/* The start column is clipped at its own edge, so a long breadcrumb trail cannot paint over the search. */
+.left {
+  justify-self: stretch;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.search {
+  justify-self: center;
+  width: min(560px, 44vw);
+  min-width: 0;
+}
+
+.right {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Labels stay on one line; the bar shrinks elsewhere instead of wrapping them. */
+.right > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  /* Keeps the first crumb a full button away from the sidebar toggle so one does not catch the other's click. */
+  margin-inline-start: var(--space-4);
+  /* Fills the start column, so the current crumb's 50% cap is half the column, not half of the trail itself. */
+  flex: 1;
+  min-width: 0;
+  font-size: var(--fs-2xs);
+  white-space: nowrap;
+}
+
+.crumb {
+  min-width: 2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-subtle);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* "Lobby" is short; it keeps its full word. */
+.crumb:first-child {
+  flex-shrink: 0;
+}
+
+.crumb:hover,
+.crumb[aria-current='page'] {
+  color: var(--color-ink);
+}
+
+.static {
+  min-width: 2em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-ink-subtle);
+}
+
+/* A long course or week title gives way first, so the open lecture's name stays in view (up to half the trail). */
+.current {
+  flex-shrink: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+/* The slash points the way you read, so it mirrors in right-to-left. */
+.sep {
+  color: var(--color-ink-subtle);
+}
+
+[dir='rtl'] .sep {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
+.search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: var(--next-control-h, 28px);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-muted);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+  transition: background var(--motion-color), border-color var(--motion-color);
+}
+
+.search {
+  padding-inline: var(--space-3);
+  border-color: var(--color-hairline-strong);
+}
+
+.search {
+  color: var(--color-ink-subtle);
+}
+
+.search:hover {
+  background: var(--state-hover);
+}
+
+.search:focus-visible,
+.crumb:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+@media (max-width: 900px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) minmax(max-content, 44%) minmax(0, 1fr);
+  }
+
+  .search {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search {
+    transition: none;
+  }
+}

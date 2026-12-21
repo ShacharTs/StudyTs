@@ -1,0 +1,149 @@
+/* Figma 07 Question bank B: the list column and the QuestionDetail pane side by side. */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 684fr) minmax(320px, 620fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.listColumn {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.searchRow {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.searchRow > label {
+  flex: 1;
+}
+
+/* Figma ListCard Style=Flush with BankRow rows. */
+.list {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  padding: 10px var(--space-3);
+  border-block-end: 1px solid var(--color-hairline);
+}
+
+.row:last-child {
+  border-block-end: 0;
+}
+
+.row[data-selected='true'] {
+  background: var(--ac-08);
+}
+
+.rowButton {
+  display: flex;
+  flex: 1;
+  gap: var(--space-3);
+  align-items: center;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.rowButton:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+.chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-ink-subtle);
+}
+
+.rowText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rowTitle {
+  composes: title from '../../courseHub/TopicRow.module.css';
+}
+
+.rowMeta {
+  overflow: hidden;
+  color: var(--color-ink-tertiary);
+  font: var(--type-mono-micro);
+  letter-spacing: 0.2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.warn {
+  color: var(--color-warning);
+}
+
+.none {
+  padding: var(--space-4);
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+/* Figma QuestionDetail: a raised card with 24px padding. */
+.detail {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  padding: var(--space-6);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.detailHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.detailTitle {
+  margin: 0;
+  color: var(--color-ink);
+  font: var(--type-heading-card-title);
+}
+
+.detailMarks {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.caps {
+  color: var(--color-ink-subtle);
+  font: var(--type-label-micro-caps);
+  text-transform: uppercase;
+}

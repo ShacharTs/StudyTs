@@ -1,10 +1,9 @@
-// src/core/shared/attachmentPolicy.ts
 /** The one place that decides which files the AI chat accepts; client uses it for UX, the server re-runs it as the authority. */
 export const ATTACHMENT_POLICY = {
   maxCount: 10,
   maxFileBytes: 5 * 1024 * 1024,
   maxTotalBytes: 20 * 1024 * 1024,
-  allowedExtensions: ['.pdf', '.txt', '.md', '.ts', '.tsx', '.js', '.json'],
+  allowedExtensions: ['.pdf', '.pptx', '.txt', '.md', '.ts', '.tsx', '.js', '.json'],
   blockedExtensions: ['.zip', '.rar', '.7z', '.gz', '.tgz', '.tar', '.bz2', '.xz'],
   blockedMimes: [
     'application/zip',
@@ -88,6 +87,11 @@ function checkContentSignature(name: string, bytes: Uint8Array): AttachmentVerdi
 export function validateAttachment({ name, mime, bytes, size }: AttachmentCandidate): AttachmentVerdict {
   const sizeVerdict = checkSize(size ?? bytes.length);
   if (sizeVerdict) return sizeVerdict;
+
+  // The server verifies the PowerPoint package and its slides before accepting this ZIP-based format.
+  if (lowerName(name).endsWith('.pptx')) {
+    return startsWith(bytes, ATTACHMENT_POLICY.archiveSignatures[0].bytes) ? OK : reject('archive-signature');
+  }
 
   const archiveVerdict = checkDisguisedArchives(name, mime, bytes);
   if (archiveVerdict) return archiveVerdict;

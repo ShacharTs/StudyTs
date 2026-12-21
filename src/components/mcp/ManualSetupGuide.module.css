@@ -1,0 +1,127 @@
+/* ManualSetupGuide: Settings > MCP, set it up by hand (Claude Code, Codex). */
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.summary {
+  cursor: pointer;
+  font: var(--type-body-small-strong);
+  color: var(--color-ink);
+}
+
+.guide[open] > .summary {
+  margin-bottom: var(--space-2);
+}
+
+.text {
+  composes: desc from './ConnectAiPanel.module.css';
+}
+
+.steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  display: flex;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.stepNumber {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 50%;
+  font: var(--type-mono-micro);
+  color: var(--color-ink-muted);
+}
+
+.stepBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.stepTitle {
+  font: var(--type-body-small-strong);
+  color: var(--color-ink);
+}
+
+.other {
+  margin-top: var(--space-3);
+}
+
+.saveRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+
+.saved {
+  font-size: 12px;
+  color: var(--color-success);
+  overflow-wrap: anywhere;
+}
+
+.error {
+  font-size: 12px;
+  color: var(--color-danger);
+  overflow-wrap: anywhere;
+}
+
+.codeBox {
+  margin-top: var(--space-2);
+  min-width: 0;
+}
+
+.codeHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: 4px;
+}
+
+.codeLabel {
+  font: var(--type-mono-micro);
+  color: var(--color-ink-subtle);
+  overflow-wrap: anywhere;
+}
+
+.code {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius);
+  background: var(--color-canvas);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-ink-muted);
+  white-space: pre;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: var(--space-3);
+  font-size: 12px;
+  color: var(--color-ink-muted);
+}

@@ -1,4 +1,3 @@
-// src/components/ai/messageSegments.ts
 export type MessageSegment =
   | { kind: 'text'; text: string }
   | { kind: 'code'; language: string; code: string; closed: boolean };

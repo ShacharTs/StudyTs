@@ -1,6 +1,6 @@
 import type { Point } from '@core/geometry/geometryPrimitives';
-import type { VisualElementSpec, VisualSpec } from '@core/types/visualSpec';
-import { moveElements } from './builderEdits';
+import type { VisualElementSpec, StepVisualSpec as VisualSpec } from '@core/types/visualSpec';
+import { moveStepElements } from './builderStepEdits';
 import { blocksOf } from './blocks';
 import { boxCenter, elementBox } from './builderGeometry';
 import { lifecycleAt, type Lifecycle } from './lifecycle';
@@ -40,5 +40,5 @@ function shiftTowards(base: VisualSpec, scene: VisualSpec, id: string, to: Point
   const element = base.elements.find((candidate) => candidate.id === id);
   if (!element) return scene;
   const centre = boxCenter(elementBox(element));
-  return moveElements(scene, [id], Math.round(to.x - centre.x), Math.round(to.y - centre.y));
+  return moveStepElements(scene, [id], Math.round(to.x - centre.x), Math.round(to.y - centre.y));
 }

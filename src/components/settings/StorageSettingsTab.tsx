@@ -1,73 +1,78 @@
-import React, { useState } from 'react';
-import { Trash2, RotateCcw, Check } from 'lucide-react';
-import { SETTINGS_TEXT } from '../../i18n/dictionary';
-import { pruneOldAutoSaves } from '../../hooks/useCanvasLocalBackup';
-import { STORAGE_KEYS } from '@core/shared/storageKeys';
+import React, { useEffect, useRef, useState } from 'react';
+import { COMMON_TEXT, SETTINGS_TEXT } from '../../i18n/dictionary';
+import { apiJson } from '@core/apiClient';
+import { clearAllPrefs } from '@core/shared/prefs';
+import { deleteSavedChat } from '../../ai/chat/chatSessionApi';
+import { Banner, Button } from '../designNext/ui';
+import { AppDialog } from '../designNext/ui/AppDialog';
+import { SettingsGroup, SettingsRow } from './SettingsRow';
+import { BackupRestoreGroup } from './BackupRestoreGroup';
 
 interface StorageSettingsTabProps {
   val: (input?: unknown) => string;
 }
 
+type Notice = { tone: 'success' | 'danger'; text: string };
+
+// Everything "Reset all" removes: the saved AI chat and AI keys on the server, then this window's local settings.
+async function resetAllLocalData(): Promise<void> {
+  await deleteSavedChat();
+  await apiJson('/api/ai/keys', { method: 'DELETE' });
+  clearAllPrefs();
+}
+
+// Figma 04 Settings · Storage & data: a "Data on this computer" card (Clear/Reset per row) and Backup and restore.
+// The banner says "Cleared" only once the server really removed the data.
 export const StorageSettingsTab: React.FC<StorageSettingsTabProps> = ({ val }) => {
-  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(hideTimer.current), []);
 
-  const showSuccess = (msg: string) => {
-    setSuccessMsg(msg);
-    setTimeout(() => setSuccessMsg(null), 3000);
+  const show = (next: Notice) => {
+    clearTimeout(hideTimer.current);
+    setNotice(next);
+    hideTimer.current = setTimeout(() => setNotice(null), 3000);
   };
-
-  const handleClearAutoSaves = () => {
-    pruneOldAutoSaves(0);
-    showSuccess(val(SETTINGS_TEXT.clearedSuccess));
-  };
-
-  const handleClearAiHistory = () => {
+  const run = async (action: () => Promise<void>): Promise<boolean> => {
     try {
-      localStorage.removeItem(STORAGE_KEYS.aiHistory);
-      localStorage.removeItem(STORAGE_KEYS.aiChatMessages);
-    } catch { /* localStorage unavailable (private mode / quota) */ }
-    showSuccess(val(SETTINGS_TEXT.clearedSuccess));
+      await action();
+      show({ tone: 'success', text: val(SETTINGS_TEXT.clearedSuccess) });
+      return true;
+    } catch {
+      show({ tone: 'danger', text: val(SETTINGS_TEXT.clearFailed) });
+      return false;
+    }
   };
 
-  const handleResetAll = () => {
-    try {
-      localStorage.clear();
-    } catch { /* localStorage unavailable (private mode / quota) */ }
-    showSuccess(val(SETTINGS_TEXT.clearedSuccess));
-    setTimeout(() => window.location.reload(), 800);
+  const handleResetAll = async () => {
+    setConfirmReset(false);
+    if (await run(resetAllLocalData)) setTimeout(() => window.location.reload(), 800);
   };
 
   return (
-    <div className="settings-tab-container">
-      {successMsg && (
-        <div className="settings-success-banner">
-          <Check size={14} /> {successMsg}
-        </div>
-      )}
-
-      <div className="settings-section-card">
-        <div className="settings-section-title">{val(SETTINGS_TEXT.clearAutoSaves)}</div>
-        <div className="settings-section-desc">Remove local canvas draft backups from browser storage.</div>
-        <button type="button" className="mcp-btn danger settings-action-btn-self" onClick={handleClearAutoSaves}>
-          <Trash2 size={13} /> {val(SETTINGS_TEXT.clearAutoSaves)}
-        </button>
-      </div>
-
-      <div className="settings-section-card">
-        <div className="settings-section-title">{val(SETTINGS_TEXT.clearChatHistory)}</div>
-        <div className="settings-section-desc">Erase all stored AI chat messages and cached session contexts.</div>
-        <button type="button" className="mcp-btn danger settings-action-btn-self" onClick={handleClearAiHistory}>
-          <Trash2 size={13} /> {val(SETTINGS_TEXT.clearChatHistory)}
-        </button>
-      </div>
-
-      <div className="settings-section-card">
-        <div className="settings-section-title">{val(SETTINGS_TEXT.resetAll)}</div>
-        <div className="settings-section-desc">Clear all stored theme preferences, keys, and cached state (page will reload).</div>
-        <button type="button" className="mcp-btn danger settings-action-btn-self" onClick={handleResetAll}>
-          <RotateCcw size={13} /> {val(SETTINGS_TEXT.resetAll)}
-        </button>
-      </div>
-    </div>
+    <>
+      {notice && <Banner tone={notice.tone}>{notice.text}</Banner>}
+      <SettingsGroup title={val(SETTINGS_TEXT.storageGroup)}>
+        <SettingsRow title={val(SETTINGS_TEXT.chatHistoryTitle)} hint={val(SETTINGS_TEXT.chatHistoryHint)}>
+          <Button size="sm" aria-label={val(SETTINGS_TEXT.clearChatHistory)} onClick={() => void run(deleteSavedChat)}>
+            {val(SETTINGS_TEXT.clearButton)}
+          </Button>
+        </SettingsRow>
+        <SettingsRow title={val(SETTINGS_TEXT.resetTitle)} hint={val(SETTINGS_TEXT.resetHint)}>
+          <Button size="sm" variant="danger" aria-label={val(SETTINGS_TEXT.resetAll)} onClick={() => setConfirmReset(true)}>
+            {val(SETTINGS_TEXT.resetButton)}
+          </Button>
+        </SettingsRow>
+      </SettingsGroup>
+      <BackupRestoreGroup val={val} />
+      <AppDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title={val(SETTINGS_TEXT.resetConfirmTitle)}
+        description={val(SETTINGS_TEXT.resetConfirmText)}
+        confirm={{ label: val(SETTINGS_TEXT.resetButton), cancelLabel: val(COMMON_TEXT.cancel), onConfirm: () => void handleResetAll() }}
+      />
+    </>
   );
 };

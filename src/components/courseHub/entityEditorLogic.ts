@@ -1,6 +1,5 @@
-// src/components/courseHub/entityEditorLogic.ts
 /** Pure decisions behind EntityEditor: how the entity's id is derived and what Apply saves. */
-import { randomCode, slugify } from './entityEditorSlug';
+import { slugify } from './entityEditorSlug';
 
 export type EntityKind = 'course' | 'week' | 'topic';
 export type FieldReader = (key: string, fallback: unknown) => unknown;
@@ -24,9 +23,9 @@ export function deriveSlug(info: SlugInfo, field: FieldReader, rawTitle: string)
   return (field(info.slugKey, '') as string) || slugify(rawTitle);
 }
 
-/** Extra fields a new entity gets so it is complete when created. */
+// Extra fields a new entity gets so it is complete when created.
 function creationDefaults(kind: EntityKind, fields: Record<string, unknown>, field: FieldReader): Record<string, unknown> {
-  if (kind === 'course') return { code: (fields.code as string) || randomCode(), badge: (fields.badge as string) || 'New Course' };
+  if (kind === 'course') return { badge: (fields.badge as string) || 'New Course' };
   if (kind === 'topic') return { contentType: field('contentType', 'canvas') as string };
   return {};
 }

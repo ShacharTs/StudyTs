@@ -22,7 +22,7 @@ export interface AiMessage {
   tool_calls?: AiToolCall[];
 }
 
-export interface AiToolFunction {
+interface AiToolFunction {
   name: string;
   description?: string;
   parameters: Record<string, unknown>;

@@ -11,16 +11,13 @@ export const API_PATHS = {
   clientErrors: '/api/client-errors',
   aiChat: '/api/ai/chat',
   aiModels: '/api/ai/models',
+  aiKeys: '/api/ai/keys',
   logs: '/api/logs',
-  logsStream: '/api/logs/stream',
+  logsDiagnostics: '/api/logs/diagnostics',
   visualSpecs: '/api/visual-specs',
   visualLectures: '/api/visual-lectures',
+  examBank: '/api/exam-bank',
   omniroute: '/api/omniroute',
 } as const;
 
 export type ApiPath = (typeof API_PATHS)[keyof typeof API_PATHS];
-
-export function apiUrl(base: ApiPath, ...segments: (string | number)[]): string {
-  if (segments.length === 0) return base;
-  return [base, ...segments.map((s) => encodeURIComponent(String(s)))].join('/');
-}

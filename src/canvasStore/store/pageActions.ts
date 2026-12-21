@@ -1,5 +1,5 @@
 import { useCanvasStore } from './useCanvasStore';
-import { createPage, type Orientation, type PagePatch, type PaperSize } from '../model/sceneModel';
+import { createPage, type PagePatch, type PaperSize } from '../model/sceneModel';
 import {
   addPageCommand,
   removePageCommand,
@@ -43,14 +43,6 @@ export function patchPage(id: string, patch: PagePatch, label = 'Edit page'): vo
     (before as Record<string, unknown>)[key] = page[key];
   }
   state.execute(patchPageCommand(id, before, patch, label));
-}
-
-export function toggleOrientation(id: string): void {
-  const state = useCanvasStore.getState();
-  const page = state.doc.pages.find((p) => p.id === id);
-  if (!page) return;
-  const next: Orientation = page.orientation === 'portrait' ? 'landscape' : 'portrait';
-  patchPage(id, { orientation: next }, 'Toggle orientation');
 }
 
 export function setPageMargin(id: string, mm: number): void {

@@ -23,7 +23,7 @@ export const PACK_SECOND_LABEL_SLOTS = ['below', 'left'] as const;
 export const PACK_EFFECT_TONES: readonly EffectTone[] = ['fill', 'flow', 'zig', 'look'];
 
 export const PACK_EASINGS = ['linear', 'easeInQuad', 'easeOutQuad', 'easeInOutQuad', 'easeInOutSine'] as const;
-export type PackEasing = (typeof PACK_EASINGS)[number];
+type PackEasing = (typeof PACK_EASINGS)[number];
 
 // Property ranges an effect may tween; anything outside these is rejected at validation.
 export const PACK_ANIME_RANGES = {
@@ -36,6 +36,8 @@ export const PACK_ANIME_RANGES = {
 export const PACK_LIMITS = {
   idChars: { min: 2, max: 40 },
   labelChars: 40,
+  // Descriptions are full sentences.
+  sentenceChars: 200,
   iconChars: 40,
   objects: { min: 1, max: 64 },
   effects: { min: 0, max: 16 },
@@ -54,24 +56,7 @@ export const PACK_LIMITS = {
   svgPrimitives: 12,
   svgDepth: 2,
   pathChars: 600,
-  templates: { min: 0, max: 16 },
-  templateObjects: { min: 1, max: 24 },
-  templateLinks: { min: 0, max: 32 },
-  templateSteps: { min: 1, max: 8 },
-  templateEffects: { min: 0, max: 8 },
-  templateKeyChars: { min: 1, max: 24 },
 } as const;
-
-// Names of the builder's colour choices; a template picks one by name so the theme still decides the value.
-export const PACK_TEMPLATE_COLORS = ['blue', 'purple', 'cyan', 'green', 'yellow', 'orange', 'pink', 'red'] as const;
-export const PACK_TEMPLATE_LINK_ROUTES = ['straight', 'elbow', 'curve', 'loop'] as const;
-export const PACK_TEMPLATE_LINK_SIDES = ['n', 'e', 's', 'w'] as const;
-
-// Ids of the effects built into effects.ts; a template names these bare and a pack effect as '<packId>/<effectId>'. A test keeps this list equal to CORE_EFFECTS.
-export const PACK_TEMPLATE_CORE_EFFECTS: readonly string[] = [
-  'fill', 'reveal', 'remove', 'draw', 'travel', 'flow', 'spark', 'frame', 'pulse', 'glow',
-  'sweep', 'callout', 'fade', 'tint', 'outline', 'soften', 'move', 'grow', 'bounce', 'typeIn',
-];
 
 export const PACK_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
@@ -103,27 +88,38 @@ export interface StylePackIssue {
   message: string;
 }
 
+// An issue found while loading one source file (a pack or a category).
+export interface PackLoadIssue extends StylePackIssue {
+  file: string;
+}
+
+// The error text for a failed registry load: a heading (singular or plural noun) and one line per issue.
+export function formatLoadIssues(issues: readonly PackLoadIssue[], noun: { one: string; many: string }): string {
+  const lines = issues.map((issue) => `  ${issue.file} ${issue.path}: ${issue.message}`);
+  return [`Invalid ${issues.length === 1 ? noun.one : noun.many} (${issues.length}):`, ...lines].join('\n');
+}
+
 export type LocalizedLabel = { en: string } & Record<string, string | undefined>;
 
-export interface PackObjectSize {
+interface PackObjectSize {
   w: number;
   h: number;
 }
 
 export const PACK_STROKE_SCALINGS = ['fixed', 'scaled'] as const;
-export type PackStrokeScaling = (typeof PACK_STROKE_SCALINGS)[number];
+type PackStrokeScaling = (typeof PACK_STROKE_SCALINGS)[number];
 
 // Natural drawing size in the svg's own units; the host scales it to the placed box.
-export interface PackView {
+interface PackView {
   w: number;
   h: number;
 }
 
 // Hit and boundary geometry in 0..1 of the placed box. A polygon's points are in the same space.
-export type PackOutline = 'rect' | 'ellipse' | { polygon: [number, number][] };
+type PackOutline = 'rect' | 'ellipse' | { polygon: [number, number][] };
 
 // A connector port on the box: (x, y) in 0..1 of the box, (nx, ny) the outward normal.
-export interface PackAnchor {
+interface PackAnchor {
   id: string;
   x: number;
   y: number;
@@ -174,7 +170,7 @@ export interface PackObjectDef {
   keywords?: string[];
 }
 
-export interface PackAnime {
+interface PackAnime {
   translateX?: number[];
   translateY?: number[];
   rotate?: number[];
@@ -194,53 +190,6 @@ export interface PackEffectDef {
   anime: PackAnime;
 }
 
-export interface PackTemplateObject {
-  key: string;
-  // '<packId>/<objectId>' of an object in the same pack.
-  ref: string;
-  // Fractions of the view width and height.
-  at: { x: number; y: number };
-  label?: LocalizedLabel;
-  color?: (typeof PACK_TEMPLATE_COLORS)[number];
-  // Fraction of the view width; narrows a caption so it can sit tight against a shape. Height stays as is.
-  width?: number;
-}
-
-export interface PackTemplateLink {
-  from: string;
-  to: string;
-  label?: LocalizedLabel;
-  route?: (typeof PACK_TEMPLATE_LINK_ROUTES)[number];
-  // Which side of each end the link leaves and enters; two links between one pair use opposite sides to arc apart.
-  fromPort?: (typeof PACK_TEMPLATE_LINK_SIDES)[number];
-  toPort?: (typeof PACK_TEMPLATE_LINK_SIDES)[number];
-  // Default true; false draws a plain undirected line.
-  arrow?: boolean;
-}
-
-export interface PackTemplateEffect {
-  effect: string;
-  // An object key, or 'fromKey->toKey' for a link.
-  target: string;
-}
-
-export interface PackTemplateStep {
-  caption: LocalizedLabel;
-  // Keys of the objects that first appear at this step.
-  show: string[];
-  effects: PackTemplateEffect[];
-}
-
-export interface PackTemplateDef {
-  id: string;
-  name: LocalizedLabel;
-  category: string;
-  description: LocalizedLabel;
-  objects: PackTemplateObject[];
-  links: PackTemplateLink[];
-  steps: PackTemplateStep[];
-}
-
 export interface StylePackFile {
   format: typeof PACK_FORMAT_VERSION;
   id: string;
@@ -250,7 +199,6 @@ export interface StylePackFile {
   color: PackColor;
   objects: PackObjectDef[];
   effects?: PackEffectDef[];
-  templates?: PackTemplateDef[];
   // Style variant id applied when an object does not name one, 20l.
   defaultStyle?: string;
 }

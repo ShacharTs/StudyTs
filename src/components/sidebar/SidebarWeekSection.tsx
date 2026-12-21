@@ -1,4 +1,3 @@
-// src/components/sidebar/SidebarWeekSection.tsx
 import { ChevronDown } from 'lucide-react';
 import styles from './Sidebar.module.css';
 import { Latex } from '@engine/latex';
@@ -18,8 +17,8 @@ interface SidebarNavItemProps {
   onSelect: () => void;
 }
 
-/** Shared row renderer for lecture/practice topic entries in SidebarNav. */
-export function SidebarNavItem({ id, isActive, isRtl, numLabel, title, kind, onSelect }: SidebarNavItemProps) {
+// Shared row renderer for lecture/practice topic entries in SidebarNav.
+function SidebarNavItem({ id, isActive, isRtl, numLabel, title, kind, onSelect }: SidebarNavItemProps) {
   return (
     <div
       id={`nav-${id}`}

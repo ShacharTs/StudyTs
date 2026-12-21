@@ -21,7 +21,7 @@ import type { MenuEntry, MenuItem } from './contextMenuStore';
 
 type Translate = (input?: unknown) => string;
 
-/** One "Ask AI" entry with a pick-list of what to ask; picking opens the AI panel with a ready prompt about the selection (not sent). */
+// One "Ask AI" entry with a pick-list of what to ask; picking opens the AI panel with a ready prompt about the selection (not sent).
 function askAiEntry(val: Translate): MenuItem {
   const ask = (label: unknown, prompt: unknown): MenuItem => ({
     label: val(label),
@@ -41,7 +41,7 @@ ${describeSelection()}`),
   };
 }
 
-/** "Move to page" with one entry per other page, plus a new page: the menu route to what dragging between pages does. */
+// "Move to page" with one entry per other page, plus a new page: the menu route to what dragging between pages does.
 function moveToPageEntry(ids: string[], val: Translate): MenuItem {
   const { doc, currentPageId } = useCanvasStore.getState();
   const pages: MenuItem[] = doc.pages.map((page, i) => ({
@@ -68,10 +68,10 @@ export function buildObjectMenu(val: Translate): MenuEntry[] {
     { label: 'Duplicate', run: duplicateSelection },
     { label: 'Delete', run: () => removeObjects([...ids]) },
     null,
-    { label: 'Bring to Front', run: bringToFront },
-    { label: 'Bring Forward', run: bringForward },
-    { label: 'Send Backward', run: sendBackward },
-    { label: 'Send to Back', run: sendToBack },
+    { label: 'Bring to front', run: bringToFront },
+    { label: 'Bring forward', run: bringForward },
+    { label: 'Send backward', run: sendBackward },
+    { label: 'Send to back', run: sendToBack },
     null,
     { label: 'Group', disabled: ids.length < 2, run: groupSelection },
     { label: 'Ungroup', disabled: !grouped, run: ungroupSelection },

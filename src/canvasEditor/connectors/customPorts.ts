@@ -2,7 +2,7 @@ import { setProp, type SceneObject } from '@canvasStore';
 import type { Anchor } from '@core/geometry/outline/geometryTypes';
 
 // Connection points a user placed inside a shape. Positions are fractions of the frame, so they scale with the shape.
-export const CONNECTION_POINTS_KEY = 'connectionPoints';
+const CONNECTION_POINTS_KEY = 'connectionPoints';
 
 export interface ConnectionPoint {
   id: string;

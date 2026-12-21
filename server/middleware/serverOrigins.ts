@@ -1,6 +1,6 @@
 import { readRuntimePorts } from '../runtime/runtimePorts.js';
 
-export const DEV_CLIENT_PORT = 7300;
+const DEV_CLIENT_PORT = 7300;
 export const LOOPBACK_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
 
 export function getDefaultOrigins(): string {

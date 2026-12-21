@@ -2,7 +2,7 @@
 // `npx studyts` entry point. Keeps user data in the OS app-data folder, so the app
 // works from any directory and does not depend on where the package was installed.
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
@@ -25,18 +25,29 @@ mkdirSync(HOME, { recursive: true });
 const dbFile = path.join(HOME, 'studyts.db').replace(/\\/g, '/');
 const env = { ...process.env, STUDYTS_HOME: HOME, DATABASE_URL: `file:${dbFile}` };
 
-const prismaCli = path.join(path.dirname(require.resolve('prisma/package.json')), 'build', 'index.js');
-const migrate = spawnSync(process.execPath, [prismaCli, 'migrate', 'deploy', '--schema', path.join(PKG, 'prisma', 'schema.prisma')], {
-  cwd: PKG,
-  env,
-  stdio: 'inherit',
-});
-if (migrate.status !== 0) {
-  console.error('StudyTs: database setup failed. See the Prisma output above.');
-  process.exit(migrate.status ?? 1);
+if (process.argv.includes('--migrate-db')) {
+  try {
+    await require('../electron/migrate.cjs').runMigrations({ packageRoot: PKG, env });
+  } catch (err) {
+    console.error(err.message);
+    process.exitCode = 1;
+  }
+  process.exit(process.exitCode ?? 0);
 }
 
-// The prebuilt bundle needs no TypeScript runtime; path aliases were resolved at build time.
+require('../electron/dataBackup.cjs').applyPendingRestore(HOME, { log: (line) => console.log(`StudyTs: ${line}`) });
+
+// The published npm package ships the bundle (npm prepack builds it). A git checkout does not, so build it once.
+if (!existsSync(path.join(PKG, 'dist-server', 'index.mjs')) || !existsSync(path.join(PKG, 'dist', 'index.html'))) {
+  console.log('StudyTs: building the app (first run only)...');
+  const built = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build'], { cwd: PKG, stdio: 'inherit', shell: process.platform === 'win32' });
+  if (built.status !== 0) {
+    console.error('StudyTs: build failed. See the output above.');
+    process.exit(built.status ?? 1);
+  }
+}
+
+// The bundle needs no TypeScript runtime; path aliases were resolved at build time.
 const server = spawn(process.execPath, [path.join(PKG, 'dist-server', 'index.mjs')], { cwd: PKG, env, stdio: 'inherit' });
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
@@ -49,8 +60,8 @@ async function findRunningPort(timeoutMs = 60_000) {
   while (Date.now() < deadline) {
     for (const port of PORTS) {
       try {
-        const res = await fetch(`http://127.0.0.1:${port}/`);
-        if (res.ok) return port;
+        const res = await fetch(`http://127.0.0.1:${port}/api/health`);
+        if (res.ok && (await res.json()).pid === server.pid) return port;
       } catch {
         // Not up yet on this port; keep polling.
       }

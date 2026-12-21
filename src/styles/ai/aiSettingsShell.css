@@ -1,4 +1,5 @@
 /* src/styles/ai/aiSettingsShell.css — inline docked AI assistant panel, header, gear, collapsible controls */
+/* Docked panel. On open the backdrop fades in while the card slides in from the inline end. */
 .ai-settings-backdrop {
   position: relative;
   width: var(--ai-panel-width, 340px);
@@ -8,10 +9,41 @@
   background: transparent;
   pointer-events: auto;
   z-index: 25;
+  animation: ai-panel-fade-in 200ms ease-out;
 }
 
 .ai-settings-backdrop .ai-settings-card {
   pointer-events: auto;
+  --ai-panel-slide-from: 100%;
+  animation: ai-panel-slide-in 280ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+[dir='rtl'] .ai-settings-backdrop .ai-settings-card {
+  --ai-panel-slide-from: -100%;
+}
+
+@keyframes ai-panel-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ai-panel-slide-in {
+  from { opacity: 0; transform: translateX(var(--ai-panel-slide-from)); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-settings-backdrop,
+  .ai-settings-backdrop .ai-settings-card {
+    animation: none;
+  }
+}
+
+/* The AI panel is a fixed overlay on top of the canvas; left in, it prints as an extra half page. */
+@media print {
+  .ai-settings-backdrop {
+    display: none !important;
+  }
 }
 
 .ai-settings-resize-handle {
@@ -42,210 +74,60 @@
   background: var(--ac);
 }
 
+/* Right dock panel: the dock supplies the width and the divider, so the card drops its own edge and width. */
+
+.ai-settings-card.ai-settings-card--panel {
+  border-inline-start: none;
+  width: 100%;
+  min-width: 0;
+}
+
+/* Figma AiPanel 78:2579: surface-1, hairline on the inline-start edge. */
 .ai-settings-card {
   position: relative;
   top: 0;
   inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
   width: 100%;
   max-width: 100%;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  border-radius: 0;
-  box-shadow: none;
   overflow: hidden;
+  padding: 0;
+  border-inline-start: 1px solid var(--color-hairline);
+  border-radius: 0;
+  background: var(--color-surface-1);
+  box-shadow: none;
   pointer-events: auto;
-  border-inline-start: 1px solid var(--border-card);
-  background: var(--bg-secondary);
 }
 
-.ai-settings-close-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-secondary);
-  padding: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 0.2s, color 0.2s;
-  flex-shrink: 0;
-}
-
-.ai-settings-close-btn:hover {
-  color: var(--ac-hi);
-  opacity: 1;
-}
-
+/* PanelHeader (Kind=Panel): 28px, mono caps title, icon actions at the end. */
 .ai-settings-header {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 14px 20px;
-  border-bottom: 1px solid var(--border-hair);
-  background: var(--color-surface-1);
   flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+  padding-inline: var(--space-3) var(--space-1);
+  border-bottom: 1px solid var(--color-hairline);
+  background: var(--color-surface-1);
 }
 
 .ai-settings-header-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
   flex: 1;
   min-width: 0;
-}
-
-.ai-settings-header-title h2 {
-  unicode-bidi: isolate;
   margin: 0;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-1);
+  color: var(--color-ink-subtle);
+  font: var(--type-label-mono-caps);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
   white-space: nowrap;
+  unicode-bidi: isolate;
 }
 
 .ai-settings-header-actions {
   display: flex;
-  align-items: center;
-  gap: 6px;
   flex-shrink: 0;
-}
-
-.ai-settings-gear-btn {
-  background: none;
-  border: none;
-  cursor: pointer;
-  color: var(--text-3);
-  padding: 6px;
-  display: flex;
   align-items: center;
-  justify-content: center;
-  border-radius: 4px;
-  transition: all 0.15s ease;
 }
 
-.ai-settings-gear-btn:hover {
-  color: var(--ac-hi);
-  background: var(--state-hover);
-}
-
-.ai-settings-disconnected-banner {
-  width: 100%;
-  padding: 10px 16px;
-  background: var(--ac-08);
-  border: none;
-  border-bottom: 1px solid var(--border-card);
-  text-align: center;
-  font-size: 12px;
-  color: var(--ac-hi);
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-.ai-settings-disconnected-banner:hover {
-  background: var(--ac-18);
-}
-
-.ai-settings-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
-  background: var(--danger-12);
-  border: 1px solid var(--color-danger);
-  border-radius: 8px;
-  color: var(--color-danger);
-  font-size: 12px;
-}
-
-.ai-settings-error-detail {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  opacity: 0.8;
-}
-
-.ai-context-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  background: var(--bg-card);
-  border: 1px solid var(--border-hair);
-  border-radius: 8px;
-  font-size: 12px;
-  color: var(--text-2);
-}
-
-.ai-context-banner strong {
-  color: var(--ac-hi);
-}
-
-.ai-context-banner button {
-  background: none;
-  border: none;
-  color: var(--text-3);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 4px;
-  border-radius: 4px;
-  transition: color 0.15s ease;
-}
-
-.ai-context-banner button:hover {
-  color: var(--color-danger);
-}
-
-.ai-settings-divider {
-  height: 1px;
-  background: var(--border-hair);
-  margin: 4px 0;
-}
-
-/* Settings gear button (header) */
-.ai-settings-gear {
-  height: 28px;
-  width: 28px;
-  padding: 0;
-  border-radius: 6px;
-  background: transparent;
-  border: 1px solid var(--border-card);
-  color: var(--text-3);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s ease;
-  flex-shrink: 0;
-}
-
-.ai-settings-gear:hover {
-  border-color: var(--ac-35);
-  color: var(--ac-hi);
-  background: var(--ac-08);
-}
-
-.ai-settings-gear.active {
-  background: var(--ac-18);
-  border-color: var(--ac);
-  color: var(--ac-hi);
-}
-
-/* Collapsible settings panel */
-.ai-settings-panel {
-  overflow: hidden;
-  border-bottom: 1px solid var(--border-hair);
-}
-
-.ai-settings-panel-inner {
-  padding: 14px 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  background: var(--bg-card);
-}

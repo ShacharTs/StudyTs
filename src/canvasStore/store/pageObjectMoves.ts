@@ -36,7 +36,7 @@ function addGroupsAndAnchored(doc: DocState, ids: Set<string>): void {
   }
 }
 
-/** Connectors travel with their objects when both ends move; one whose end stays behind cannot cross pages and is dropped. */
+// Connectors travel with their objects when both ends move; one whose end stays behind cannot cross pages and is dropped.
 function sortConnectors(doc: DocState, ids: Set<string>): string[] {
   const dropped: string[] = [];
   for (const obj of Object.values(doc.objects)) {

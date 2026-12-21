@@ -1,0 +1,60 @@
+/* Earlier versions menu: a fixed-width list under the toolbar, newest version first. */
+.popover {
+  width: min(400px, 90vw);
+  max-height: min(70dvh, 460px);
+}
+
+.title {
+  padding: 6px 8px 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-ink-subtle);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+}
+
+.row:hover {
+  background: var(--color-surface-2);
+}
+
+.rowText {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.when {
+  font-size: 0.8125rem;
+  color: var(--color-ink);
+}
+
+.meta {
+  font-size: 0.75rem;
+  color: var(--color-ink-subtle);
+}
+
+.rowActions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.note {
+  margin: 0;
+  padding: 8px;
+  font-size: 0.8125rem;
+  color: var(--color-ink-subtle);
+}

@@ -1,4 +1,6 @@
 
+import type { PageBody } from '../../core/canvasBlocks/pageBody';
+
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 5;
 
@@ -15,9 +17,9 @@ export const PAPER_SIZES_MM: Record<PaperSize, { w: number; h: number }> = {
   A3: { w: 297, h: 420 },
 };
 
-export const DEFAULT_PAPER_SIZE: PaperSize = 'A4';
+const DEFAULT_PAPER_SIZE: PaperSize = 'A4';
 export const GRID_MM = 5;
-export const MARGIN_MM_DEFAULT = 20;
+const MARGIN_MM_DEFAULT = 20;
 
 export function mmToPx(mm: number, zoom = 1): number {
   return mm * PX_PER_MM * zoom;
@@ -157,8 +159,9 @@ export const objectTypeDefaults: Record<ObjectType, TypeDefault> = {
     },
   },
   formula: {
-    w: 60,
-    h: 20,
+    // Starting size only: the view shrink-wraps the rendered math on first measure.
+    w: 24,
+    h: 8,
     props: {
       latex: '\\text{formula}',
       display: false,
@@ -215,15 +218,11 @@ export const objectTypeDefaults: Record<ObjectType, TypeDefault> = {
 
 /** Ordinary objects live on layers 1..3; connectors sit on 4; 5 is reserved for selection chrome. */
 export const MAX_OBJECT_LAYER = 3;
-export const CONNECTOR_LAYER = 4;
+const CONNECTOR_LAYER = 4;
 export const OVERLAY_LAYER = 5;
 
 export function isConnectorType(type: ObjectType): boolean {
   return type === 'edge' || type === 'line';
-}
-
-export function clampLayer(n: number): number {
-  return Math.min(OVERLAY_LAYER, Math.max(1, Math.round(n)));
 }
 
 export function defaultLayerFor(type: ObjectType): number {
@@ -262,26 +261,6 @@ export function normalizeLayers(doc: DocState): DocState {
 
 export type ObjectType = 'shape' | 'node' | 'edge' | 'line' | 'formula' | 'image' | 'text' | 'uml-class' | 'table';
 
-export type ShapeKind =
-  | 'rect'
-  | 'rounded'
-  | 'ellipse'
-  | 'diamond'
-  | 'triangle'
-  | 'pentagon'
-  | 'hexagon'
-  | 'star'
-  | 'callout'
-  | 'terminator'
-  | 'parallelogram'
-  | 'cylinder'
-  | 'server'
-  | 'interface'
-  | 'package'
-  | 'actor'
-  | 'fork'
-  | 'decision';
-
 export interface SceneObject {
   id: string;
   type: ObjectType;
@@ -307,10 +286,12 @@ export interface Page {
   paperSize: PaperSize;
   margin: number;
   objects: string[];
+  /** Word-style flowing text for this page, inside its margins. Absent when the page has no text. */
+  body?: PageBody;
 }
 
 /** Page fields editable through commands; `objects` is the page's back-to-front object order. */
-export type PagePatch = Partial<Pick<Page, 'orientation' | 'paperSize' | 'margin' | 'objects'>>;
+export type PagePatch = Partial<Pick<Page, 'orientation' | 'paperSize' | 'margin' | 'objects' | 'body'>>;
 
 export interface DocState {
   pages: Page[];

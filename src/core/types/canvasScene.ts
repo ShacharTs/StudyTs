@@ -3,27 +3,11 @@
  * Composes segregated domain interfaces for geometry, styling, content, and metadata.
  */
 
-import { normalizeUserText, type LocalizedValue } from '../../i18n/localizedValue';
+import type { LocalizedValue } from '../../i18n/localizedValue';
 import type {
   CanvasBlock,
-  CanvasBlockKind,
-  CanvasBlockBase,
-  BlockGeometry,
-  BlockStyling,
-  BlockMetadata,
   BlockVariant,
   LocalizedDoc,
-  PdfBlockContent,
-  ImageBlockContent,
-  VideoBlockContent,
-  YouTubeBlockContent,
-  RichTextBlockContent,
-  BoxBlockContent,
-  GraphBlockContent,
-  AutomataBlockContent,
-  StepPlayerBlockContent,
-  ConnectorBlockContent,
-  ShapeBlockContent,
 } from '../canvasBlocks/canvasBlockTypes';
 import type { JSONContent } from '@tiptap/core';
 
@@ -59,35 +43,14 @@ export interface SceneBoxNode extends SceneNodeBase {
 
 export type SceneNode = SceneTextNode | SceneBlockRefNode | SceneBoxNode;
 
-export { normalizeUserText };
-
 export type {
   CanvasBlock,
-  CanvasBlockKind,
-  CanvasBlockBase,
-  BlockGeometry,
-  BlockStyling,
-  BlockMetadata,
-  BlockVariant,
-  LocalizedDoc,
-  PdfBlockContent,
-  ImageBlockContent,
-  VideoBlockContent,
-  YouTubeBlockContent,
-  RichTextBlockContent,
-  BoxBlockContent,
-  GraphBlockContent,
-  AutomataBlockContent,
-  StepPlayerBlockContent,
-  ConnectorBlockContent,
-  ShapeBlockContent,
-  SceneBlockRefNode,
 };
 
-export type PageSize = 'A4';
-export type CanvasOrientation = 'portrait' | 'landscape';
+type PageSize = 'A4';
+type CanvasOrientation = 'portrait' | 'landscape';
 
-export type CanvasBackgroundPattern = 'dots' | 'grid' | 'isometric' | 'blueprint' | 'mesh' | 'blank';
+type CanvasBackgroundPattern = 'dots' | 'grid' | 'isometric' | 'blueprint' | 'mesh' | 'blank';
 
 export interface CanvasSceneMetadata {
   id: string;
@@ -108,6 +71,14 @@ export interface CanvasPage {
   blocks: CanvasBlock[];
   backgroundPattern?: CanvasBackgroundPattern;
   pageSize?: PageSize;
+  // Written only when it differs from the scene's orientation (default portrait).
+  orientation?: CanvasOrientation;
+  // Millimetres; written only when it differs from the scene's margin (default 20).
+  margin?: number;
+  /** TipTap JSON body; written only when non-empty. */
+  body?: JSONContent;
+  /** Derived from `body` on every save for AI and MCP readers; never edited directly. */
+  plainText?: string;
 }
 
 export interface CanvasSceneStructure {

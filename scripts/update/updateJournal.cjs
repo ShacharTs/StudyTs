@@ -25,6 +25,30 @@ function defaultIsPidAlive(pid) {
   }
 }
 
+// Who holds the lock; a corrupt lock file reads as an empty holder.
+function readLockHolder(lockFile) {
+  try {
+    return JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+// A lock is stale once it is older than the max age or its process is gone.
+function isLockStale(existing, now, isPidAlive) {
+  return (existing.at && now - existing.at > LOCK_MAX_AGE_MS) || (existing.pid && !isPidAlive(existing.pid));
+}
+
+function lockReleaser(lockFile) {
+  return function releaseLock() {
+    try {
+      fs.rmSync(lockFile, { force: true });
+    } catch {
+      // ignore
+    }
+  };
+}
+
 function acquireLock(stateDir, options = {}) {
   const now = options.now || Date.now();
   const isPidAlive = options.isPidAlive || defaultIsPidAlive;
@@ -41,33 +65,15 @@ function acquireLock(stateDir, options = {}) {
     fs.writeFileSync(fd, payload, 'utf8');
     fs.closeSync(fd);
   } catch (err) {
-    if (err.code === 'EEXIST') {
-      let existing;
-      try {
-        existing = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
-      } catch {
-        existing = {};
-      }
-
-      const isStale = (existing.at && now - existing.at > LOCK_MAX_AGE_MS) || (existing.pid && !isPidAlive(existing.pid));
-
-      if (isStale) {
-        fs.rmSync(lockFile, { force: true });
-        return acquireLock(stateDir, options);
-      }
-
-      throw new Error('Another update is in progress');
+    if (err.code !== 'EEXIST') throw err;
+    if (isLockStale(readLockHolder(lockFile), now, isPidAlive)) {
+      fs.rmSync(lockFile, { force: true });
+      return acquireLock(stateDir, options);
     }
-    throw err;
+    throw new Error('Another update is in progress');
   }
 
-  return function releaseLock() {
-    try {
-      fs.rmSync(lockFile, { force: true });
-    } catch {
-      // ignore
-    }
-  };
+  return lockReleaser(lockFile);
 }
 
 function journalPath(stateDir) {

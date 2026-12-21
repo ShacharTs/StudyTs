@@ -1,24 +1,18 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { STORAGE_KEYS } from '@core/shared/storageKeys';
+import { readPref, writePref } from '@core/shared/prefs';
 import {
   Language,
   LanguageMetadata,
   LocalizedText,
-  TextValue,
   LocalizedValue,
   val,
-  resolveLocalized,
-  resolveLocalizedText,
   normalizeUserText,
   getOppositeLanguage,
   getLanguageDirection,
-  detectDirectionFromText,
   isRtl as checkIsRtl,
-  getLanguageLabel,
-  getLanguageFlag,
   getRegisteredLanguages,
   getLanguageMetadata,
-  registerLanguage,
   isRegisteredLanguage,
   DEFAULT_LANGUAGE,
 } from './localizedValue';
@@ -26,23 +20,13 @@ import {
 /** The `val` function from useTranslation: turns a localized value (or plain string) into text for the current language. */
 export type TranslateFn = (input?: unknown) => string;
 
-export type { Language, LanguageMetadata, LocalizedText, TextValue, LocalizedValue };
+export type { Language, LocalizedText, LocalizedValue };
 export {
   val,
-  resolveLocalized,
-  resolveLocalizedText,
   normalizeUserText,
   getOppositeLanguage,
   getLanguageDirection,
-  detectDirectionFromText,
-  getLanguageLabel,
-  getLanguageFlag,
-  getRegisteredLanguages,
-  getLanguageMetadata,
-  registerLanguage,
-  isRegisteredLanguage,
   checkIsRtl as isRtl,
-  getOppositeLanguage as switchLanguage,
 };
 
 interface TranslationResult {
@@ -80,21 +64,12 @@ const STORAGE_KEY = STORAGE_KEYS.lang;
 const LEGACY_STORAGE_KEY = 'complexity_lang';
 
 function getInitialLanguage(): Language {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      const saved = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
-      if (saved && isRegisteredLanguage(saved)) return saved;
-    }
-  } catch { /* localStorage unavailable (private mode / quota) */ }
-  return DEFAULT_LANGUAGE;
+  const saved = readPref(STORAGE_KEY) || readPref(LEGACY_STORAGE_KEY);
+  return saved && isRegisteredLanguage(saved) ? saved : DEFAULT_LANGUAGE;
 }
 
 function persistLanguage(lang: Language): void {
-  try {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(STORAGE_KEY, lang);
-    }
-  } catch { /* localStorage unavailable (private mode / quota) */ }
+  writePref(STORAGE_KEY, lang);
 }
 
 const defaultLanguageMeta = getLanguageMetadata(DEFAULT_LANGUAGE);
@@ -200,5 +175,3 @@ export function useLanguage(): I18nResult {
   );
 }
 
-export const useI18n = useLanguage;
-export const I18nProvider = LanguageProvider;

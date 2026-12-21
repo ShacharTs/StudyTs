@@ -1,0 +1,7 @@
+[mcp_servers.studyts]
+command = "node"
+args = ["/home/YOUR_NAME/StudyTs/dist-server/mcp/servers/studyTsServer.mjs"]
+
+[mcp_servers.studyts.env]
+STUDYTS_HOME = "/home/YOUR_NAME/StudyTs"
+DATABASE_URL = "file:/home/YOUR_NAME/StudyTs/prisma/studyts.db"

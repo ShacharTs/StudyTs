@@ -19,7 +19,7 @@ function connectable(doc: Doc, pageObjects: string[], exceptId: string): Obj[] {
     .filter((cand): cand is Obj => !!cand && CONNECTABLE_TYPES.has(cand.type));
 }
 
-/** The node under the pointer, else the nearest one whose border is within the snap threshold. */
+// The node under the pointer, else the nearest one whose border is within the snap threshold.
 function findTarget(cands: Obj[], mm: Point, threshMm: number): Obj | null {
   const hit = cands.find((c) => objectHit(c, mm));
   if (hit) return hit;
@@ -65,8 +65,8 @@ function createEdge(draft: Draft, pageId: string, objId: string) {
   state.select([newEdge.id]);
 }
 
-/** Drags an arrow from one connection point (a dot or a point placed inside the shape) to a target. */
-export function startPortDrag(objId: string, pageId: string, side: string, e: React.PointerEvent, placed = false): void {
+// Drags an arrow from one connection point (a dot or a point placed inside the shape) to a target.
+function startPortDrag(objId: string, pageId: string, side: string, e: React.PointerEvent, placed = false): void {
   e.stopPropagation();
   const s = useCanvasStore.getState();
   const obj = s.doc.objects[objId];

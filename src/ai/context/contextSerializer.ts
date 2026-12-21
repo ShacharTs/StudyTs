@@ -1,10 +1,11 @@
+import { isStepSpec } from '@core/validation/visualSpec/visualSpecKind';
 import type { TopicContent, CourseDefinitionAPI } from '@core/courseDataLoader';
 import type { LocalizedValue } from '@i18n/localizedValue';
+import { sceneBlocks } from '@core/canvasBlocks/sceneBlocks';
 
 type ViewType = 'hub' | 'course-home' | 'topic-view';
 type Registry = Record<string, CourseDefinitionAPI>;
 type CanvasContent = Extract<TopicContent, { type: 'canvas' }>;
-type StepsContent = Extract<TopicContent, { type: 'steps' }>;
 
 function formatLocalized(val?: LocalizedValue): string {
   if (!val) return '';
@@ -44,7 +45,7 @@ function courseSection(courseDef: CourseDefinitionAPI): string[] {
   const lines = [
     '\n--- Course Information ---',
     `Course Name: ${formatLocalized(courseDef.title)}`,
-    `Course Code: ${courseDef.code}`,
+    ...(courseDef.code ? [`Course Code: ${courseDef.code}`] : []),
     `Description: ${formatLocalized(courseDef.description)}`,
     `Available Weeks (${weekKeys.length}): ${weekKeys.join(', ')}`,
   ];
@@ -87,31 +88,21 @@ function blockLines(block: Block): string[] {
 }
 
 function canvasLines(scene: CanvasContent['scene']): string[] {
+  const blocks = sceneBlocks(scene) as unknown as Block[];
   return [
     `Canvas Size: ${scene.canvasSize?.width ?? 1200}x${scene.canvasSize?.height ?? 800}`,
-    `Blocks Count: ${scene.blocks?.length ?? 0}`,
+    `Blocks Count: ${blocks.length}`,
     'Visible Elements/Blocks:',
-    ...(scene.blocks ?? []).flatMap(blockLines),
-  ];
-}
-
-function stepsLines(steps: StepsContent['steps']): string[] {
-  return [
-    `Steps Count: ${steps?.length ?? 0}`,
-    'Interactive Steps:',
-    ...(steps ?? []).map((step, idx) => {
-      const title = step.title ? formatLocalized(step.title) : `Step ${idx + 1}`;
-      const change = step.whatChanged ? ` (changed: ${formatLocalized(step.whatChanged)})` : '';
-      const reason = step.why ? ` (why: ${formatLocalized(step.why)})` : '';
-      return `  ${idx + 1}. ${title}${change}${reason}`;
-    }),
+    ...blocks.flatMap(blockLines),
   ];
 }
 
 function topicSection(topicContent: TopicContent): string[] {
   const lines = ['\n--- Active Topic Details ---', `Topic Title: ${formatLocalized(topicContent.title)}`, `Topic Type: ${topicContent.type}`];
+  if (topicContent.type === 'visual' && isStepSpec(topicContent.spec)) {
+    lines.push('Interactive steps', ...topicContent.spec.steps.map((step, i) => [i + 1, step.title, step.whatChanged, step.why].filter(Boolean).join(' ')));
+  }
   if (topicContent.type === 'canvas') lines.push(...canvasLines(topicContent.scene));
-  else if (topicContent.type === 'steps') lines.push(...stepsLines(topicContent.steps));
   return lines;
 }
 

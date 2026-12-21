@@ -55,7 +55,7 @@ export const VAULT_KEY_BY_PROVIDER: Record<DirectProvider, string> = Object.from
 
 export const DEFAULT_MODEL_BY_PROVIDER: Record<DirectProvider, string> = {
   gemini: 'gemini-3.8-flash',
-  anthropic: 'claude-sonnet-5',
+  anthropic: 'claude-sonnet-5-5',
   openai: 'gpt-4o',
   deepseek: 'deepseek-chat',
   xai: 'grok-4',
@@ -66,7 +66,7 @@ export const DEFAULT_MODEL_BY_PROVIDER: Record<DirectProvider, string> = {
   perplexity: 'sonar-pro',
 };
 
-/** Key prefixes in match order: the specific sk-ant-/sk-proj- come before the generic sk-. */
+// Key prefixes in match order: the specific sk-ant-/sk-proj- come before the generic sk-.
 const KEY_PREFIXES: [string, DirectProvider][] = [
   ['AIza', 'gemini'],
   ['sk-ant-', 'anthropic'],

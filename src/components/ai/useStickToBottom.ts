@@ -1,4 +1,3 @@
-// src/components/ai/useStickToBottom.ts
 import { useState, useEffect, useCallback, type RefObject } from 'react';
 import { NEAR_BOTTOM_PX } from './chatLayoutConstants';
 

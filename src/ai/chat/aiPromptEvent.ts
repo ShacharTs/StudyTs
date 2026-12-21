@@ -1,13 +1,23 @@
-/** Lets anywhere in the app (e.g. the canvas right-click menu) open the AI panel with a ready-made prompt, without importing the panel. */
+import type { CourseFileSelection } from '@core/shared/courseFiles';
+
+/** Lets shortcuts open the AI panel with a draft prompt or a saved attachment. */
 export const AI_PROMPT_EVENT = 'studyts:ai-prompt';
 
-export function requestAiPrompt(prompt: string): void {
-  window.dispatchEvent(new CustomEvent<{ prompt: string }>(AI_PROMPT_EVENT, { detail: { prompt } }));
+export interface AiPromptRequest {
+  prompt: string;
+  file?: CourseFileSelection;
 }
 
-/** Calls `handler` with each requested prompt; returns the unsubscribe function. */
-export function onAiPromptRequest(handler: (prompt: string) => void): () => void {
-  const listener = (e: Event) => handler((e as CustomEvent<{ prompt: string }>).detail.prompt);
+export function requestAiPrompt(prompt: string, file?: CourseFileSelection): void {
+  window.dispatchEvent(new CustomEvent<AiPromptRequest>(AI_PROMPT_EVENT, { detail: { prompt, file } }));
+}
+
+/** Calls the handler for each request and returns the unsubscribe function. */
+export function onAiPromptRequest(handler: (prompt: string, file?: CourseFileSelection) => void): () => void {
+  const listener = (e: Event) => {
+    const { prompt, file } = (e as CustomEvent<AiPromptRequest>).detail;
+    handler(prompt, file);
+  };
   window.addEventListener(AI_PROMPT_EVENT, listener);
   return () => window.removeEventListener(AI_PROMPT_EVENT, listener);
 }

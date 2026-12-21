@@ -1,11 +1,10 @@
-// src/components/ai/attachmentRejectionText.ts
 import { AI_TEXT } from '../../i18n/dictionary';
 import type { AttachmentRejection } from '../../core/shared/attachmentPolicy';
 import type { LocalizedText } from '../../i18n/localizedValue';
 
 export type ExtendedRejectionReason = AttachmentRejection | 'server-unavailable';
 
-export const REJECTION_TEXT_KEYS: Record<ExtendedRejectionReason, LocalizedText> = {
+const REJECTION_TEXT_KEYS: Record<ExtendedRejectionReason, LocalizedText> = {
   empty: AI_TEXT.attachment_empty,
   'too-large': AI_TEXT.attachment_too_large,
   'archive-extension': AI_TEXT.attachment_archive_extension,

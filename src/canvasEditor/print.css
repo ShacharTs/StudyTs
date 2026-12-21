@@ -2,12 +2,16 @@
    The canvas shell is a clipped, fixed-height flex layout with an absolutely positioned world, so it
    must be unclipped here or the printout collapses to a blank page. */
 @page {
-  size: auto;
+  size: A4;
   margin: 0;
 }
 
 @media print {
   .print-hide {
+    display: none !important;
+  }
+
+  [data-testid='page-ruler'] {
     display: none !important;
   }
 
@@ -50,5 +54,10 @@
   .canvasPrintPage * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+
+  /* The screen theme may be dark; a page body is printed as black ink on the white sheet. */
+  .canvasPrintPage [data-page-body] {
+    color: var(--viz-black) !important;
   }
 }

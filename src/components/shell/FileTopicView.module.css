@@ -5,6 +5,7 @@
   padding: 24px;
   height: 100%;
   box-sizing: border-box;
+  overflow-y: auto;
 }
 
 .title {
@@ -15,10 +16,10 @@
 
 .viewer {
   flex: 1;
-  min-height: 70vh;
+  min-height: 70dvh;
   width: 100%;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--bg-secondary);
 }
 
@@ -29,7 +30,7 @@
   align-self: flex-start;
   padding: 10px 14px;
   border: 1px solid var(--border-color);
-  border-radius: 10px;
+  border-radius: 8px;
   color: var(--accent);
   text-decoration: none;
 }
@@ -38,3 +39,7 @@
   padding: 24px;
   color: var(--text-secondary);
 }
+
+.ref { display: flex; flex-direction: column; gap: 8px; }
+.refTitle { margin: 0; font-size: var(--fs-md); font-weight: 600; }
+.video { width: 100%; max-height: 75dvh; border-radius: 8px; background: var(--color-ink); }

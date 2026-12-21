@@ -1,5 +1,6 @@
 import '../print.css';
 import './pdfExport.css';
+import { printDocument, printsInDesktopApp } from './printDocument';
 
 /** One printed sheet: a divider page, or an already-rendered canvas page. */
 export type SheetPart =
@@ -42,7 +43,7 @@ export async function waitForImages(container: ParentNode, timeoutMs = IMAGE_WAI
   await Promise.race([Promise.all(pending), new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
 }
 
-/** Prints the parts, in order, as the only content of the document; the user picks "Save as PDF" in the print dialog. */
+/** Prints the parts, in order, as the only content of the document: the browser's print dialog (Save as PDF), or the desktop app's PDF preview. */
 export async function printSheet(parts: SheetPart[], title?: string): Promise<void> {
   document.getElementById(ROOT_ID)?.remove();
   const root = document.createElement('div');
@@ -59,10 +60,13 @@ export async function printSheet(parts: SheetPart[], title?: string): Promise<vo
     document.body.classList.remove('pdfExporting');
     root.remove();
   };
-  window.addEventListener('afterprint', cleanup, { once: true });
+  // The desktop app's preview finishes when the PDF is made, so it has no afterprint to wait for.
+  const inDesktopApp = printsInDesktopApp();
+  if (!inDesktopApp) window.addEventListener('afterprint', cleanup, { once: true });
   try {
     await waitForImages(root);
-    window.print();
+    await printDocument(title);
+    if (inDesktopApp) cleanup();
   } catch (err) {
     window.removeEventListener('afterprint', cleanup);
     cleanup();

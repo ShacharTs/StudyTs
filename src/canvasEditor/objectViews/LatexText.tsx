@@ -1,3 +1,4 @@
+import '@engine/latex/katexEager';
 import React from 'react';
 import { splitDollarMathSegments, layoutMathSegments, renderLatex } from '@engine/latex';
 import styles from '@engine/latex/Latex.module.css';

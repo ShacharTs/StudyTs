@@ -1,37 +1,27 @@
 // HomeDashboard component: course syllabus overview, week/topic preview cards,
 // and edit mode for managing weeks and topics.
 
-import React, { useState } from 'react';
-import { AnimatePresence } from 'framer-motion';
-import { Plus } from 'lucide-react';
+import React, { useMemo, useState, type ComponentProps } from 'react';
+import { FolderPlus, Plus } from 'lucide-react';
 import type { TopicCatalogEntry, WeekCatalogAPI } from '../../core/courseDataLoader';
-import { useTranslation, HUB_TEXT } from '../../i18n';
+import { useTranslation, HUB_TEXT, EXAM_STUDIO_TEXT } from '../../i18n';
 import { useCourseRegistry } from '../../core/courseRegistry/CourseRegistryContext';
+import { StudyTab } from '../examStudio/StudyTab';
+import { useHasExamStudioData } from '../examStudio/useHasExamBanks';
 import { WeekSection } from './WeekSection';
 import { EntityEditor } from './EntityEditor';
 import { useWeekTopicActions, EditingTopic } from './useWeekTopicActions';
 import { useCoursePdfExport } from './useCoursePdfExport';
 import { CourseHeaderActions } from './CourseHeaderActions';
 import { CourseHub } from './CourseHub';
+import { CourseAside } from '../designNext/hub/CourseAside';
+import { buildSyllabusProgress } from '../designNext/hub/syllabusModel';
+import { Banner, Button, EmptyState, PageHeader } from '../designNext/ui';
+import { readVisits } from '../../core/shared/visitHistory';
+import { useCourseTab } from './useCourseTab';
+import { COURSE_TABS, type CourseTab } from '@core/courseTabSignal';
 import styles from './HomeDashboard.module.css';
-import buttons from './courseHubButtons.module.css';
-import courseHeroBannerStyles from './CourseHeroBanner.module.css';
-
-interface CourseHeroBannerProps {
-  title: string;
-  subtitle: string;
-}
-
-const CourseHeroBanner: React.FC<CourseHeroBannerProps> = ({ title, subtitle }) => (
-  <div className={courseHeroBannerStyles.root}>
-    <h1 dir="auto" className={courseHeroBannerStyles.title}>
-      {title}
-    </h1>
-    <p dir="auto" className={courseHeroBannerStyles.subtitle}>
-      {subtitle}
-    </p>
-  </div>
-);
+import tabStyles from './CourseTabBar.module.css';
 
 interface CascadeWarningProps {
   weekKey: string;
@@ -42,23 +32,19 @@ interface CascadeWarningProps {
   onCancel: () => void;
 }
 
-const CascadeWarning: React.FC<CascadeWarningProps> = ({
-  weekKey,
-  label,
-  deleteLabel,
-  cancelLabel,
-  onConfirm,
-  onCancel,
-}) => (
-  <div className={styles.cascade}>
-    <span>{label.replace('{name}', weekKey)}</span>
-    <button type="button" onClick={() => onConfirm(weekKey)} className={buttons.secondary}>
-      {deleteLabel}
-    </button>
-    <button type="button" onClick={onCancel} className={buttons.secondary}>
-      {cancelLabel}
-    </button>
-  </div>
+// Figma: Course Hub "Delete a section with lessons" — a warning Banner with the decision beside it.
+const CascadeWarning: React.FC<CascadeWarningProps> = ({ weekKey, label, deleteLabel, cancelLabel, onConfirm, onCancel }) => (
+  <Banner
+    tone="warning"
+    actions={
+      <>
+        <Button variant="ghost" size="sm" onClick={onCancel}>{cancelLabel}</Button>
+        <Button variant="danger" size="sm" onClick={() => onConfirm(weekKey)}>{deleteLabel}</Button>
+      </>
+    }
+  >
+    {label.replace('{name}', weekKey)}
+  </Banner>
 );
 
 interface HomeDashboardModalsProps {
@@ -95,43 +81,111 @@ const HomeDashboardModals: React.FC<HomeDashboardModalsProps> = ({
 
   return (
     <>
-      <AnimatePresence>
-        {activeWeek && (
-          <EntityEditor
-            key="entity-editor-week-edit"
-            kind="week"
-            initial={{ weekKey: editingWeekKey, title: activeWeek.title }}
-            onSave={(fields) => onSaveWeek(editingWeekKey, fields)}
-            onClose={onCloseWeekEdit}
-          />
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {creatingWeek && (
-          <EntityEditor
-            key="entity-editor-week-create"
-            kind="week"
-            initial={{}}
-            onSave={(fields) => onSaveWeek(null, fields)}
-            onClose={onCloseWeekCreate}
-          />
-        )}
-      </AnimatePresence>
-      <AnimatePresence>
-        {editingTopic && (
-          <EntityEditor
-            key="entity-editor-topic-edit"
-            kind="topic"
-            initial={editingTopic.topic ? (editingTopic.topic as unknown as Record<string, unknown>) : {}}
-            courseId={courseId}
-            onSave={(fields) => onSaveTopic(editingTopic.weekKey, editingTopic.section, editingTopic.topic, fields)}
-            onClose={onCloseTopicEdit}
-          />
-        )}
-      </AnimatePresence>
+      {activeWeek && (
+        <EntityEditor
+          key="entity-editor-week-edit"
+          kind="week"
+          initial={{ weekKey: editingWeekKey, title: activeWeek.title }}
+          onSave={(fields) => onSaveWeek(editingWeekKey, fields)}
+          onClose={onCloseWeekEdit}
+        />
+      )}
+      {creatingWeek && (
+        <EntityEditor
+          key="entity-editor-week-create"
+          kind="week"
+          initial={{}}
+          onSave={(fields) => onSaveWeek(null, fields)}
+          onClose={onCloseWeekCreate}
+        />
+      )}
+      {editingTopic && (
+        <EntityEditor
+          key="entity-editor-topic-edit"
+          kind="topic"
+          initial={editingTopic.topic ? (editingTopic.topic as unknown as Record<string, unknown>) : {}}
+          courseId={courseId}
+          onSave={(fields) => onSaveTopic(editingTopic.weekKey, editingTopic.section, editingTopic.topic, fields)}
+          onClose={onCloseTopicEdit}
+        />
+      )}
     </>
   );
 };
+
+interface SyllabusBodyProps {
+  error: string | null | undefined;
+  cascade: React.ReactNode;
+  weekEntries: Array<[string, WeekCatalogAPI]>;
+  editMode: boolean;
+  onAddWeek: () => void;
+  renderWeek: (entry: [string, WeekCatalogAPI], index: number) => React.ReactNode;
+  aside: React.ReactNode;
+}
+
+// The Syllabus tab: an error or cascade warning on top, then the weeks beside the course aside, or the empty state.
+function SyllabusBody({ error, cascade, weekEntries, editMode, onAddWeek, renderWeek, aside }: SyllabusBodyProps) {
+  const { val } = useTranslation();
+  return (
+    <>
+      {error && <Banner tone="danger">{error}</Banner>}
+      {cascade}
+      {weekEntries.length === 0 ? (
+        <EmptyState
+          icon={FolderPlus}
+          title={val(HUB_TEXT.noSectionsTitle)}
+          hint={val(HUB_TEXT.noSectionsHint)}
+          actions={<Button variant="accent" icon={Plus} onClick={onAddWeek}>{val(HUB_TEXT.addSectionButton)}</Button>}
+        />
+      ) : (
+        <div className={styles.split}>
+          <div className={styles.weeks}>
+            {weekEntries.map(renderWeek)}
+            {editMode && (
+              <button type="button" onClick={onAddWeek} className={styles.addWeek}>
+                <Plus size={16} aria-hidden="true" />
+                <span>{val(HUB_TEXT.addSection)}</span>
+              </button>
+            )}
+          </div>
+          {aside}
+        </div>
+      )}
+    </>
+  );
+}
+
+// Read once per course: the visit history only changes when you open a topic, which leaves this page.
+function useCourseVisits(courseId: string) {
+  const visits = useMemo(() => (courseId ? readVisits() : []), [courseId]);
+  const progress = useMemo(() => buildSyllabusProgress(courseId, visits), [courseId, visits]);
+  return { visits, progress };
+}
+
+type CascadeProps = Pick<ComponentProps<typeof CascadeWarning>, 'onConfirm' | 'onCancel'>;
+
+// The warning that a section still holds topics, shown while a delete waits for its second confirmation.
+function CascadeSlot({ weekKey, onConfirm, onCancel }: { weekKey: string | null } & CascadeProps) {
+  const { val } = useTranslation();
+  if (!weekKey) return null;
+  return <CascadeWarning weekKey={weekKey} label={val(HUB_TEXT.sectionHasTopics)} deleteLabel={val(HUB_TEXT.deleteAnyway)} cancelLabel={val(HUB_TEXT.cancel)} onConfirm={onConfirm} onCancel={onCancel} />;
+}
+
+// Study carries a badge for the questions that need review.
+function CourseTabs({ tab, attentionCount, onSelect }: { tab: CourseTab; attentionCount: number; onSelect: (tab: CourseTab) => void }) {
+  const { val } = useTranslation();
+  const labels = { syllabus: EXAM_STUDIO_TEXT.studyTabSyllabus, study: EXAM_STUDIO_TEXT.studyTabStudy };
+  return (
+    <div className={tabStyles.tabs} role="tablist" aria-label={val(EXAM_STUDIO_TEXT.studyTitle)}>
+      {COURSE_TABS.map((name) => (
+        <button key={name} type="button" role="tab" id={`course-tab-${name}`} aria-selected={tab === name} className={tabStyles.tab} onClick={() => onSelect(name)}>
+          {val(labels[name])}
+          {name === 'study' && attentionCount > 0 && <span className={tabStyles.badge}>{attentionCount}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 interface HomeDashboardProps {
   onSelectTopic: (topicId: string) => void;
@@ -139,7 +193,7 @@ interface HomeDashboardProps {
 }
 
 export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onSelectTopic, courseId = '' }) => {
-  const { val, resolveLocalized } = useTranslation();
+  const { resolveLocalized } = useTranslation();
   const { registry, refreshRegistry } = useCourseRegistry();
   const currentCourse = courseId ? registry[courseId] : undefined;
 
@@ -165,6 +219,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onSelectTopic, cou
   const pdfExport = useCoursePdfExport(currentCourse ?? { title: '', catalog: {} });
   const shownError = actionError ?? pdfExport.error;
 
+  const studyData = useHasExamStudioData(courseId);
+  const { tab, select } = useCourseTab(courseId, true);
+  const { visits, progress } = useCourseVisits(courseId);
+
   if (!currentCourse) {
     return <CourseHub onSelectCourse={() => onSelectTopic('course-home')} />;
   }
@@ -185,64 +243,66 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({ onSelectTopic, cou
     handleDeleteTopicClick(e, weekKey, section, topicId);
   };
 
+  const weekEntries = Object.entries(courseCatalog);
+
   return (
     <div className={styles.root}>
-      <header className={styles.pageHeader}>
-        <CourseHeroBanner
-          title={resolveLocalized(currentCourse.title)}
-          subtitle={resolveLocalized(currentCourse.subtitle)}
-        />
-        <CourseHeaderActions
+      <PageHeader
+        title={resolveLocalized(currentCourse.title)}
+        summary={resolveLocalized(currentCourse.subtitle)}
+        actions={tab !== 'syllabus' ? undefined : (
+          <CourseHeaderActions
+            editMode={editMode}
+            onToggleEdit={() => setEditMode((prev) => !prev)}
+            exportProgress={pdfExport.progress}
+            onExportPdf={() => void pdfExport.exportPdf()}
+          />
+        )}
+      />
+
+      <CourseTabs tab={tab} attentionCount={studyData.attentionCount} onSelect={select} />
+
+      {tab === 'study' && <StudyTab courseId={courseId} />}
+      {tab === 'syllabus' && (
+        <SyllabusBody
+          error={shownError}
+          cascade={<CascadeSlot weekKey={pendingCascadeWeek} onConfirm={handleCascadeConfirm} onCancel={() => setPendingCascadeWeek(null)} />}
+          weekEntries={weekEntries}
           editMode={editMode}
-          onToggleEdit={() => setEditMode((prev) => !prev)}
-          exportProgress={pdfExport.progress}
-          onExportPdf={() => void pdfExport.exportPdf()}
-        />
-      </header>
-
-      {shownError && <div className={styles.actionError}>{shownError}</div>}
-
-      {pendingCascadeWeek && (
-        <CascadeWarning
-          weekKey={pendingCascadeWeek}
-          label={val(HUB_TEXT.sectionHasTopics)}
-          deleteLabel={val(HUB_TEXT.deleteAnyway)}
-          cancelLabel={val(HUB_TEXT.cancel)}
-          onConfirm={handleCascadeConfirm}
-          onCancel={() => setPendingCascadeWeek(null)}
+          onAddWeek={() => setCreatingWeek(true)}
+          renderWeek={([weekKey, weekData]) => (
+            <WeekSection
+              key={weekKey}
+              weekKey={weekKey}
+              weekData={weekData}
+              progress={progress}
+              editMode={editMode}
+              confirmingDeleteWeek={confirmingDeleteWeek === weekKey}
+              confirmingDeleteTopicId={confirmingDeleteTopicId}
+              onSelectTopic={onSelectTopic}
+              onEditWeek={() => setEditingWeekKey(weekKey)}
+              onDeleteWeekClick={(e) => handleDeleteWeekClick(e, weekKey)}
+              onAddTopic={(section) => setEditingTopic({ weekKey, section, topic: null })}
+              onEditTopic={(topic) => handleEditTopicClick(weekKey, weekData, topic)}
+              onDeleteTopicClick={(e, topicId) => handleDeleteTopic(e, weekKey, weekData, topicId)}
+              onMoveTopic={(topicId, section, toIndex) => handleMoveTopic(weekKey, section, topicId, toIndex)}
+              onExportWeek={editMode ? undefined : () => void pdfExport.exportPdf(weekKey)}
+              exportBusy={Boolean(pdfExport.progress)}
+              resolveLocalized={resolveLocalized}
+            />
+          )}
+          aside={(
+            <CourseAside
+              course={currentCourse}
+              visits={visits}
+              progress={progress}
+              needsReview={studyData.attentionCount}
+              onOpenTopic={onSelectTopic}
+              onOpenStudy={() => select('study')}
+            />
+          )}
         />
       )}
-
-      <div className={styles.weeks}>
-        {Object.entries(courseCatalog).map(([weekKey, weekData]) => (
-          <WeekSection
-            key={weekKey}
-            weekKey={weekKey}
-            weekData={weekData}
-            editMode={editMode}
-            confirmingDeleteWeek={confirmingDeleteWeek === weekKey}
-            confirmingDeleteTopicId={confirmingDeleteTopicId}
-            addTopicLabel={val(HUB_TEXT.addTopic)}
-            onSelectTopic={onSelectTopic}
-            onEditWeek={() => setEditingWeekKey(weekKey)}
-            onDeleteWeekClick={(e) => handleDeleteWeekClick(e, weekKey)}
-            onAddTopic={(section) => setEditingTopic({ weekKey, section, topic: null })}
-            onEditTopic={(topic) => handleEditTopicClick(weekKey, weekData, topic)}
-            onDeleteTopicClick={(e, topicId) => handleDeleteTopic(e, weekKey, weekData, topicId)}
-            onMoveTopic={(topicId, section, toIndex) => handleMoveTopic(weekKey, section, topicId, toIndex)}
-            onExportWeek={editMode ? undefined : () => void pdfExport.exportPdf(weekKey)}
-            exportBusy={Boolean(pdfExport.progress)}
-            resolveLocalized={resolveLocalized}
-          />
-        ))}
-
-        {editMode && (
-          <button type="button" onClick={() => setCreatingWeek(true)} className={styles.addWeek}>
-            <Plus size={18} />
-            <span>{val(HUB_TEXT.addSection)}</span>
-          </button>
-        )}
-      </div>
 
       <HomeDashboardModals
         courseCatalog={courseCatalog}

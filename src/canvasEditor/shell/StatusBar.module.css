@@ -17,12 +17,6 @@
   gap: 6px;
 }
 
-.divider {
-  width: 1px;
-  height: 14px;
-  background: var(--border-hair);
-}
-
 .navBtn {
   display: inline-flex;
   align-items: center;
@@ -56,24 +50,11 @@
   color: var(--ac);
 }
 
+/* The lines between the items are CSS gap decorations (Chromium 149+, Electron 45 ships 156), no divider elements. */
 .cluster {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.themeToggle {
-  margin-left: 0;
-  font-size: 11px;
-  color: var(--text-2);
-  background: transparent;
-  border: 1px solid var(--border-hair);
-  border-radius: 4px;
-  padding: 2px 8px;
-  cursor: pointer;
-}
-
-.themeToggle:hover {
-  color: var(--ac);
-  border-color: var(--ac);
+  column-rule: 1px solid var(--border-hair);
+  column-rule-inset: 4px;
 }

@@ -42,7 +42,32 @@
   pointer-events: none;
 }
 
+/* A line's own ends and dashed path mark it; a box outline would cut across the page. */
 .box.boxLine {
-  top: 50%;
-  bottom: 50%;
+  outline: none;
+}
+
+/* ObjectPlaceholder (merged from ObjectPlaceholder.module.css) */
+.placeholder {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+}
+
+/* A click just outside a tight text box still picks it; the outline on hover shows what the click will pick.
+   Limit: neighbouring objects closer than 12mm overlap here, the later one in the layer order wins. */
+.placeholder::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+.placeholder:hover {
+  outline: 1px solid var(--color-primary);
+  outline-offset: 1px;
+}
+@media print {
+  .placeholder:hover { outline: none; }
 }

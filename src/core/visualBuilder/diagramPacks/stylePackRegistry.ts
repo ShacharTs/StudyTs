@@ -1,5 +1,4 @@
 import automataSeed from './automataSeed.pack.json';
-import basicTemplates from './basicTemplates.pack.json';
 import flowchart from './flowchart.pack.json';
 import memory from './memory.pack.json';
 import network from './network.pack.json';
@@ -8,7 +7,7 @@ import shapes from './shapes.pack.json';
 import system from './system.pack.json';
 import uml from './uml.pack.json';
 import type { ObjectKind } from '../objectKinds';
-import type { PackObjectDef, StylePackFile, StylePackIssue } from './stylePackFormat';
+import { formatLoadIssues, type PackLoadIssue, type PackObjectDef, type StylePackFile } from './stylePackFormat';
 import { validateStylePack } from './validateStylePack';
 
 export interface PackSource {
@@ -22,14 +21,9 @@ export interface StylePackRegistry {
   packObject(packId: string, objectId: string): PackObjectDef | undefined;
 }
 
-export interface StylePackLoadIssue extends StylePackIssue {
-  file: string;
-}
-
 // Every built-in pack is imported explicitly so Vite, tsx and Vitest bundle the same set; a new pack needs its import line here.
-export const BUILT_IN_PACK_SOURCES: readonly PackSource[] = [
+const BUILT_IN_PACK_SOURCES: readonly PackSource[] = [
   { file: 'automataSeed.pack.json', raw: automataSeed },
-  { file: 'basicTemplates.pack.json', raw: basicTemplates },
   { file: 'flowchart.pack.json', raw: flowchart },
   { file: 'memory.pack.json', raw: memory },
   { file: 'network.pack.json', raw: network },
@@ -40,11 +34,11 @@ export const BUILT_IN_PACK_SOURCES: readonly PackSource[] = [
 ];
 
 // Validation runs in every environment: a bad built-in pack must stop the app at startup, not render a half-empty gallery.
-export class StylePackRegistryError extends Error {
-  readonly issues: readonly StylePackLoadIssue[];
+class StylePackRegistryError extends Error {
+  readonly issues: readonly PackLoadIssue[];
 
-  constructor(issues: readonly StylePackLoadIssue[]) {
-    super(formatLoadIssues(issues));
+  constructor(issues: readonly PackLoadIssue[]) {
+    super(formatLoadIssues(issues, { one: 'style pack', many: 'style packs' }));
     this.name = 'StylePackRegistryError';
     this.issues = issues;
   }
@@ -61,7 +55,7 @@ export function createStylePackRegistry(sources: readonly PackSource[]): StylePa
 }
 
 function loadPacks(sources: readonly PackSource[]): StylePackFile[] {
-  const issues: StylePackLoadIssue[] = [];
+  const issues: PackLoadIssue[] = [];
   const fileByPackId = new Map<string, string>();
   const packs: StylePackFile[] = [];
   for (const { file, raw } of sources) {
@@ -82,16 +76,10 @@ function loadPacks(sources: readonly PackSource[]): StylePackFile[] {
   return packs;
 }
 
-function formatLoadIssues(issues: readonly StylePackLoadIssue[]): string {
-  const lines = issues.map((issue) => `  ${issue.file} ${issue.path}: ${issue.message}`);
-  return [`Invalid style pack${issues.length === 1 ? '' : 's'} (${issues.length}):`, ...lines].join('\n');
-}
-
 const builtInRegistry = createStylePackRegistry(BUILT_IN_PACK_SOURCES);
 
 export const listPacks = builtInRegistry.listPacks;
-export const packById = builtInRegistry.packById;
-export const packObject = builtInRegistry.packObject;
+const packObject = builtInRegistry.packObject;
 
 // A ref is '<packId>/<objectId>', the form stored in builder.pack; the object part may be an alias (a stored canvas id or an MCP name).
 export function packObjectByRef(ref: string | undefined): PackObjectDef | undefined {

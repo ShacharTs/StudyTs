@@ -1,7 +1,8 @@
-import type { BuilderBlock, BuilderBlockAction, VisualSpec, VisualTweenSpec } from '../types/visualSpec';
+import type { BuilderBlock, BuilderBlockAction, StepVisualSpec as VisualSpec } from '../types/visualSpec';
 import { blocksOf } from './blocks';
 import { blockTimings, type BlockTiming } from './blockTweens';
 import { emptyStepSpecMs } from './emptyStepTiming';
+import { measureStepTweensMs } from '../visualTimeline/stepTweenTiming';
 
 export interface Lane extends BlockTiming {
   blockIndex: number;
@@ -13,8 +14,6 @@ export interface Lane extends BlockTiming {
 const FINE_MS = 10;
 const MIN_BAR_MS = 100;
 
-
-
 const snapMs = (value: number): number => Math.round(value / FINE_MS) * FINE_MS;
 
 export function lanesOf(spec: VisualSpec, stepIndex: number): Lane[] {
@@ -24,22 +23,18 @@ export function lanesOf(spec: VisualSpec, stepIndex: number): Lane[] {
   return blocksOf(step).map((block, blockIndex) => ({ blockIndex, action: block.action, target: block.target, ...(block.effect ? { effect: block.effect } : {}), ...timings[blockIndex] }));
 }
 
-// Tween-only steps have no blocks, so their play length has to come from the tweens too.
-const DEFAULT_TWEEN_MS = 1000;
-const numberOr = (value: number | string | undefined, fallback: number): number => (typeof value === 'number' ? value : fallback);
-const tweenEnd = (tween: VisualTweenSpec): number => (tween.at ?? 0) + numberOr(tween.params.delay, 0) + numberOr(tween.params.duration, DEFAULT_TWEEN_MS);
-
 export function nextStart(spec: VisualSpec, stepIndex: number): number {
   const step = spec.steps[stepIndex];
-  const laneEnd = lanesOf(spec, stepIndex).reduce((end, lane) => Math.max(end, lane.at + lane.duration), 0);
-  const tweenEndMs = (step?.tweens ?? []).reduce((end, tween) => Math.max(end, tweenEnd(tween)), 0);
+  const laneEnd = lanesOf(spec, stepIndex).filter((lane) => lane.action !== 'say').reduce((end, lane) => Math.max(end, lane.at + lane.duration), 0);
+  const tweenEndMs = measureStepTweensMs(step?.tweens ?? [], step?.labels, 1, spec.elements);
   return Math.max(laneEnd, tweenEndMs);
 }
 
 // A narration-only step plays a timer (see emptyStepTiming), so its bar is that length, not 0.
 export const stepPlayMs = (spec: VisualSpec, stepIndex: number): number => {
-  const emptyMs = stepIndex > 0 && (spec.steps[stepIndex]?.tweens ?? []).length === 0 ? emptyStepSpecMs(spec.speed ?? 1) : 0;
-  return Math.max(nextStart(spec, stepIndex), emptyMs);
+  const speed = spec.speed ?? 1;
+  const emptyMs = stepIndex > 0 && (spec.steps[stepIndex]?.tweens ?? []).length === 0 ? emptyStepSpecMs(speed) : 0;
+  return Math.max(nextStart(spec, stepIndex), spec.steps[stepIndex]?.durationMs ?? emptyMs) / speed;
 };
 export const stepRulerMs = (spec: VisualSpec, stepIndex: number): number => stepPlayMs(spec, stepIndex) + Math.max(100, Math.round(stepPlayMs(spec, stepIndex) * 0.1));
 

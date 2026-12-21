@@ -1,9 +1,9 @@
-// src/ai/chat/buildTurnReply.ts
 /** Turns a finished tool loop into the assistant message to show, plus what the success-example recorder needs. */
 import type { ToolLoopOutcome } from './runToolLoop';
 import { AI_TEXT } from '../../i18n/dictionary';
 import { AiProviderError, AiErrorCategory } from '@core/shared/aiTypes';
 import { log } from '../../core/logger';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 /** Pure text-derivation helpers for useAiChatSend.ts's send loop. */
 
@@ -21,7 +21,7 @@ export type SendFailureKind = 'abort' | 'fetch-failed' | 'provider';
 /** Names what actually failed so the log can tell an interrupted request from an unreachable server. */
 export function classifySendFailure(err: unknown): { kind: SendFailureKind; name: string; message: string } {
   const name = err instanceof Error ? err.name : typeof err;
-  const message = err instanceof Error ? err.message : String(err);
+  const message = errorMessage(err);
   if (err instanceof DOMException && err.name === 'AbortError') return { kind: 'abort', name, message };
   if (err instanceof TypeError && /fetch/i.test(err.message)) return { kind: 'fetch-failed', name, message };
   return { kind: 'provider', name, message };
@@ -51,8 +51,8 @@ function fallbackToolText(calledAnyTool: boolean, calledWriteTool: boolean, hadS
   return calledAnyTool && !calledWriteTool ? val(AI_TEXT.emptyReplyAfterTools) : val(AI_TEXT.actionCompleted);
 }
 
-/** Picks the final assistant bubble text from how the tool-calling loop ended. */
-export function buildReplyContent(outcome: ReplyOutcome, val: (input?: unknown) => string): string {
+// Picks the final assistant bubble text from how the tool-calling loop ended.
+function buildReplyContent(outcome: ReplyOutcome, val: (input?: unknown) => string): string {
   const { stopped, responseText, calledAnyTool, calledWriteTool, successfulWriteToolNames } = outcome;
   if (stopped) return responseText || val(AI_TEXT.stopped);
   if (responseText) return responseText;

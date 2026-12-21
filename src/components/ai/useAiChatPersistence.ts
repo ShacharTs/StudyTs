@@ -1,4 +1,3 @@
-// src/components/ai/useAiChatPersistence.ts
 /**
  * Chat-session persistence for AiSettingsModal: loads saved displayMessages/
  * conversationHistory on mount, and debounce-saves them back to the server as
@@ -7,6 +6,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { AiMessage } from '@core/shared/aiTypes';
 import type { DisplayMessage } from '../../ai/chat/aiConnectionDefaults';
+import { onSavedChatDeleted } from '../../ai/chat/chatSessionApi';
 
 export function useAiChatPersistence(_val?: (input?: unknown) => string) {
   const [displayMessages, setDisplayMessages] = useState<DisplayMessage[]>([]);
@@ -37,6 +37,12 @@ export function useAiChatPersistence(_val?: (input?: unknown) => string) {
         setChatLoaded(true);
       });
   }, []);
+
+  // Settings → Storage & data deleted the saved chat: empty the open panel too, or its next save would bring the messages back.
+  useEffect(() => onSavedChatDeleted(() => {
+    setDisplayMessages([]);
+    setConversationHistory([]);
+  }), []);
 
   useEffect(() => {
     if (!chatLoadedRef.current) return;

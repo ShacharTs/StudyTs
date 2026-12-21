@@ -1,4 +1,4 @@
-import styles from './DraftEdgeOverlay.module.css';
+import styles from './BoundEdgeSelection.module.css';
 import { useCanvasStore } from '@canvasStore';
 
 export function DraftEdgeOverlay({ pageId }: { pageId: string }) {

@@ -1,4 +1,3 @@
-// src/ai/context/appViewContextStore.ts
 import { create } from 'zustand';
 import type { AppViewContext } from '../../core/shared/appViewContext';
 

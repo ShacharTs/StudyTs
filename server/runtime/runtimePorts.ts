@@ -10,19 +10,18 @@ export interface RuntimePorts {
 
 const PORT_KEYS = ['frontendPort', 'apiPort'] as const;
 
+const isPort = (value: unknown): boolean => Number.isInteger(value) && (value as number) >= 1 && (value as number) <= 65535;
+
 export function parseRuntimePorts(raw: string): RuntimePorts {
   let parsed: Partial<RuntimePorts>;
   try {
     parsed = JSON.parse(raw) as Partial<RuntimePorts>;
   } catch (err) {
-    throw new Error(`config/runtimePorts.json is not valid JSON: ${(err as Error).message}`);
+    throw new Error(`config/runtimePorts.json is not valid JSON: ${(err as Error).message}`, { cause: err });
   }
 
   for (const key of PORT_KEYS) {
-    const value = parsed[key];
-    if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 65535) {
-      throw new Error(`runtimePorts.${key} must be an integer between 1 and 65535`);
-    }
+    if (!isPort(parsed[key])) throw new Error(`runtimePorts.${key} must be an integer between 1 and 65535`);
   }
 
   const ports = PORT_KEYS.map((k) => parsed[k]);

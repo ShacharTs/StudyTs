@@ -1,8 +1,8 @@
-// src/components/ai/CodeBlock.tsx
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Copy, Check, AlertCircle } from 'lucide-react';
 import { AI_TEXT } from '../../i18n/dictionary';
 import styles from './CodeBlock.module.css';
+import { highlightCode } from './codeHighlight';
 
 const COPY_FEEDBACK_MS = 2000;
 
@@ -14,6 +14,8 @@ interface CodeBlockProps {
 
 export function CodeBlock({ code, language = '', val }: CodeBlockProps) {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
+
+  const tokens = useMemo(() => highlightCode(code, language), [code, language]);
 
   useEffect(() => {
     if (copyState === 'idle') return;
@@ -65,7 +67,15 @@ export function CodeBlock({ code, language = '', val }: CodeBlockProps) {
 
       <pre className={styles.pre} dir="ltr">
         <code className={styles.code} dir="ltr">
-          {code}
+          {tokens.map((token, index) =>
+            token.kind === 'plain' ? (
+              token.text
+            ) : (
+              <span key={index} className={styles[token.kind]}>
+                {token.text}
+              </span>
+            ),
+          )}
         </code>
       </pre>
     </div>

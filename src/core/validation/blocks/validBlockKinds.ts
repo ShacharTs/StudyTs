@@ -1,4 +1,3 @@
-// src/core/validation/blocks/validBlockKinds.ts
 import type { CanvasBlock } from '../../types/canvasScene';
 export { isLocalizedValue } from '../../../i18n/localizedValue';
 

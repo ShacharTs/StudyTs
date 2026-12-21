@@ -2,16 +2,13 @@
  * The main-panel content switch: loading/error states, hub/dashboard lazy
  * routes, and the topic content view (canvas, visual step player, or the empty create-a-visual screen).
  */
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useMemo, type ReactNode } from 'react';
 import { RefreshCw, AlertTriangle } from 'lucide-react';
 import { Latex } from '@engine/latex';
 import { PageLoading } from '@engine/ui';
-import { ErrorBoundary } from './ErrorBoundary';
-import { VisualLectureActions } from './VisualLectureActions';
-import { VisualTopicBody } from './VisualTopicBody';
-import { FileTopicView } from './FileTopicView';
+import { useTranslation, PLAYER_TEXT } from '@i18n';
+import { renderTopicView } from './topicViews';
 import { TopicContent } from '../../core/courseDataLoader';
-import { CanvasApp } from '../../canvasEditor/CanvasApp';
 import { usePublishAppViewContext } from '../../ai/context/usePublishAppViewContext';
 import styles from './AppMainContent.module.css';
 
@@ -26,9 +23,19 @@ interface AppMainContentProps {
   topicContent: TopicContent | null;
   resolvedTopicTitle: string;
   networkErrText: string;
+  loadingText: string;
+  /** The lesson being loaded, so the wait says what it is waiting for. */
+  loadingDetail?: string;
+  loadingSlowText: string;
+  loadingStalledText: string;
+  /** Why the last load failed, with the request id the log also holds. */
+  errorDetail?: string;
+  errorDetailsLabel: string;
   tryAgainText: string;
   backToHubText: string;
   canvasErrText: string;
+  /** The AI body for the right dock, passed through to the canvas view. */
+  renderAiPanel?: () => ReactNode;
   retryLoad: () => void;
   setActiveCourseId: (courseId: string) => void;
   setActiveTopicId: (topicId: string) => void;
@@ -42,16 +49,28 @@ export function AppMainContent({
   topicContent,
   resolvedTopicTitle,
   networkErrText,
+  loadingText,
+  loadingDetail,
+  loadingSlowText,
+  loadingStalledText,
+  errorDetail,
+  errorDetailsLabel,
   tryAgainText,
   backToHubText,
   canvasErrText,
+  renderAiPanel,
   retryLoad,
   setActiveCourseId,
   setActiveTopicId,
 }: AppMainContentProps) {
+  const { val } = useTranslation();
   const onSelectCourse = (cId: string) => {
     setActiveCourseId(cId);
     setActiveTopicId('course-home');
+  };
+  const onOpenTopic = (cId: string, topicId: string) => {
+    setActiveCourseId(cId);
+    setActiveTopicId(topicId);
   };
 
   const fallbackContext = useMemo(() => {
@@ -64,13 +83,25 @@ export function AppMainContent({
 
   usePublishAppViewContext(fallbackContext);
 
-  if (isLoading) return <PageLoading />;
+  if (isLoading) {
+    return (
+      <PageLoading
+        label={loadingText}
+        detail={loadingDetail}
+        slowLabel={loadingSlowText}
+        stalledLabel={loadingStalledText}
+        retryLabel={tryAgainText}
+        onRetry={retryLoad}
+      />
+    );
+  }
 
   if (hasError) {
     return (
       <div className={styles.error}>
         <AlertTriangle size={32} className={styles.errorIcon} />
         <div>{networkErrText}</div>
+        {errorDetail && <code className={styles.errorDetail} title={errorDetailsLabel}>{errorDetail}</code>}
         <div className={styles.errorActions}>
           <button
             onClick={retryLoad}
@@ -97,47 +128,39 @@ export function AppMainContent({
 
   if (activeTopicId === 'home') {
     return (
-      <Suspense fallback={<PageLoading />}>
-        <CourseHubLazy onSelectCourse={onSelectCourse} />
+      <Suspense fallback={<PageLoading label={loadingText} />}>
+        <CourseHubLazy onSelectCourse={onSelectCourse} onOpenTopic={onOpenTopic} />
       </Suspense>
     );
   }
 
   if (activeTopicId === 'course-home') {
     return (
-      <Suspense fallback={<PageLoading />}>
-        <HomeDashboardLazy onSelectTopic={(topId) => setActiveTopicId(topId)} courseId={activeCourseId} />
+      <Suspense fallback={<PageLoading label={loadingText} />}>
+        <HomeDashboardLazy key={activeCourseId} onSelectTopic={(topId) => setActiveTopicId(topId)} courseId={activeCourseId} />
       </Suspense>
     );
   }
 
   if (!topicContent) {
     return (
-      <Suspense fallback={<PageLoading />}>
-        <CourseHubLazy onSelectCourse={onSelectCourse} />
+      <Suspense fallback={<PageLoading label={loadingText} />}>
+        <CourseHubLazy onSelectCourse={onSelectCourse} onOpenTopic={onOpenTopic} />
       </Suspense>
     );
   }
 
-  if (topicContent.type === 'canvas') {
-    return (
-      <div className={styles.canvasHost}>
-        <ErrorBoundary fallbackTitle={canvasErrText} retryLabel={tryAgainText}>
-          <CanvasApp sceneId={topicContent.id} />
-        </ErrorBoundary>
-      </div>
-    );
-  }
-
-  if (topicContent.type === 'file') {
-    return <FileTopicView title={resolvedTopicTitle} attachments={topicContent.attachments} />;
-  }
-
-  if (topicContent.type === 'visual') {
-    return (
-      <VisualTopicBody courseId={activeCourseId} topicId={activeTopicId} spec={topicContent.spec} onSaved={retryLoad} />
-    );
-  }
+  const registeredView = renderTopicView(topicContent, {
+    courseId: activeCourseId,
+    topicId: activeTopicId,
+    title: resolvedTopicTitle,
+    retryLoad,
+    canvasErrText,
+    renderAiPanel,
+    tryAgainText,
+    loadingText,
+  });
+  if (registeredView !== null) return <>{registeredView}</>;
 
   return (
     <div className={styles.steps}>
@@ -147,7 +170,7 @@ export function AppMainContent({
         </h1>
       </div>
       <div className={styles.stepsBody}>
-        <VisualLectureActions courseId={activeCourseId} topicId={activeTopicId} variant="empty" />
+        <p>{val(PLAYER_TEXT.emptyPlayer)}</p>
       </div>
     </div>
   );

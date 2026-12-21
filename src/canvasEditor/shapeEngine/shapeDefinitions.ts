@@ -5,9 +5,9 @@ import { fitToBox, ngonVertices } from '@core/geometry/outline/polygon';
 import type { Point } from '@core/geometry/geometryPrimitives';
 import { packBackedAnchorsFor, packBackedGeometryFor } from './packBackedShapes';
 
-export type ShapeCategory = 'uml' | 'system-design' | 'network' | 'database' | 'student-academic' | 'custom';
+type ShapeCategory = 'uml' | 'system-design' | 'network' | 'database' | 'student-academic' | 'custom';
 
-export interface ShapeRenderProps {
+interface ShapeRenderProps {
   width: number;
   height: number;
   stroke: string;
@@ -38,9 +38,13 @@ const poly = (...pts: Array<[number, number]>): GeometryDef => ({
 });
 
 
+// Same corner radius the renderer draws (ShapeBody cornerRadius): props.radius mm for rounded, half the height for a terminator.
+const ROUNDED = (props: SceneObject['props']): GeometryDef => ({ type: 'roundedRect', radius: typeof props.radius === 'number' ? props.radius : 3 });
+const TERMINATOR = (_props: SceneObject['props'], size: { w: number; h: number }): GeometryDef => ({ type: 'roundedRect', radius: size.h / 2 });
+
 const DIAMOND = poly([0.5, 0], [1, 0.5], [0.5, 1], [0, 0.5]);
 
-/** Rectangle body (top 78%) with a triangular tail whose tip touches the bottom edge; mirrors the drawn callout. */
+// Rectangle body (top 78%) with a triangular tail whose tip touches the bottom edge; mirrors the drawn callout.
 function calloutGeometry(props: SceneObject['props']): GeometryDef {
   const tailX = typeof props.tailX === 'number' ? props.tailX : 0.2;
   const tip = Math.min(0.95, Math.max(0.05, tailX));
@@ -52,8 +56,8 @@ type Row = [id: string, name: string, category: ShapeCategory, w: number, h: num
 
 const BUILT_IN: Row[] = [
   ['rect', 'Rectangle', 'uml', 40, 30, RECT_GEOMETRY],
-  ['rounded', 'Rounded Rectangle', 'uml', 40, 30, RECT_GEOMETRY],
-  ['terminator', 'Terminator', 'uml', 40, 20, RECT_GEOMETRY],
+  ['rounded', 'Rounded Rectangle', 'uml', 40, 30, ROUNDED],
+  ['terminator', 'Terminator', 'uml', 40, 20, TERMINATOR],
   ['ellipse', 'Ellipse', 'uml', 40, 30, ELLIPSE],
   ['diamond', 'Diamond', 'uml', 40, 30, DIAMOND],
   ['decision', 'Decision', 'uml', 24, 24, DIAMOND],

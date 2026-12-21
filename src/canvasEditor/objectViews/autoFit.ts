@@ -1,7 +1,8 @@
 import { useCanvasStore, mmToPx, pxToMm, pageSizeMm, type SceneObject } from '@canvasStore';
+import { clamp } from '@core/shared/valueHelpers';
 
-/** Space between a text box's edge and its words, per side, in mm. Matches the .textRoot padding closely enough to avoid a stray wrap. */
-export const AUTO_FIT_PADDING_MM = 1;
+// Space between a text box's edge and its words, per side, in mm. Matches the .textRoot padding closely enough to avoid a stray wrap.
+const AUTO_FIT_PADDING_MM = 1;
 const MIN_FIT_W_MM = 8;
 const MIN_FIT_H_MM = 5;
 const MAX_FIT_H_MM = 1000;
@@ -37,7 +38,6 @@ export function measureTextBox(el: HTMLElement, capPx: number): TextBoxMeasure |
 }
 
 const roundUpToHalf = (mm: number): number => Math.ceil(mm * 2) / 2;
-const clamp = (n: number, min: number, max: number): number => Math.min(max, Math.max(min, n));
 
 /** The box (mm) that holds the measured text, or null when the current box already fits within half a mm. */
 export function fittedBox(current: { w: number; h: number }, measure: TextBoxMeasure, capMm: number): { w: number; h: number } | null {
@@ -69,3 +69,26 @@ export function fitWidthMm(naturalMm: number, capMm: number): number {
 }
 
 export const widthDiffers = (a: number, b: number): boolean => Math.abs(a - b) > FIT_EPSILON_MM;
+
+function positiveFinite(n: unknown): number | null {
+  return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null;
+}
+
+function frameZoomRatio(el: HTMLElement, expectedPx: number): number | null {
+  const frame = el.closest<HTMLElement>('[data-object-id]');
+  if (!frame || expectedPx <= 0 || frame.offsetWidth <= 0) return null;
+  const ratio = frame.offsetWidth / expectedPx;
+  if (!(ratio > 0.05 && ratio < 20)) return null;
+  return Math.abs(ratio - 1) <= 0.02 ? 1 : ratio;
+}
+
+/**
+ * Effective zoom factor on `el`'s object frame, derived from its rendered frame width vs. its model width in px.
+ * Guards text sizing if viewport scaling shifts from CSS `transform: scale()` to layout-affecting zoom.
+ */
+export function layoutZoomOf(el: HTMLElement, obj: SceneObject): number {
+  const ratio = frameZoomRatio(el, mmToPx(obj.w));
+  if (ratio !== null) return ratio;
+  const cssZoom = (el as HTMLElement & { currentCSSZoom?: number }).currentCSSZoom;
+  return positiveFinite(cssZoom) ?? 1;
+}

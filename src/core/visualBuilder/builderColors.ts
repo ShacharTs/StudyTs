@@ -18,6 +18,6 @@ export const COLOR_CHOICES: ColorChoice[] = [
 ];
 
 export const DEFAULT_SHAPE_COLOR = COLOR_CHOICES[0].value;
-export const GLOW_ON = 'drop-shadow(0 0 14px currentColor)';
 export const GLOW_OFF = 'drop-shadow(0 0 0px currentColor)';
+export const GLOW_ON = 'drop-shadow(0 0 14px currentColor)';
 export const DIMMED_OPACITY = 0.3;

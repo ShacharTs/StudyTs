@@ -1,7 +1,7 @@
 import React from 'react';
 import type { TranslateFn } from '../../i18n';
 import { LogViewer } from './LogViewer';
-import styles from './LogsSettingsTab.module.css';
+import styles from './LogViewer.module.css';
 
 interface LogsSettingsTabProps {
   val: TranslateFn;

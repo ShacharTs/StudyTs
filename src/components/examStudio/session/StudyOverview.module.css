@@ -1,0 +1,368 @@
+/* Figma 06 Study for exams (B): Session column beside a 360px aside. */
+.frame {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+.overview {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-5);
+}
+
+.session {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.aside {
+  composes: side from '../../designNext/ui/heroCard.module.css';
+}
+
+/* Recommended session: the ContinueHero layout. */
+.hero {
+  composes: hero from '../../designNext/ui/heroCard.module.css';
+}
+
+.counter {
+  composes: counter from '../../designNext/ui/heroCard.module.css';
+}
+
+.counterValue {
+  composes: counterValue from '../../designNext/ui/heroCard.module.css';
+}
+
+.counterOf {
+  composes: counterOf from '../../designNext/ui/heroCard.module.css';
+}
+
+.rule {
+  composes: rule from '../../designNext/ui/heroCard.module.css';
+}
+
+.heroBody {
+  composes: body from '../../designNext/ui/heroCard.module.css';
+}
+
+.heroTitle {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-ink);
+  font: var(--type-display-page-title);
+  letter-spacing: -0.6px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.heroHint {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+/* The Next up reasons, one sentence each, read as one line of facts. */
+.nextUp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  margin: 0;
+  padding: 0;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+  list-style: none;
+}
+
+.nextUp li + li::before {
+  content: '·';
+  margin-inline-end: var(--space-2);
+}
+
+.heroActions {
+  composes: actions from '../../designNext/ui/heroCard.module.css';
+}
+
+.note {
+  margin: calc(var(--space-2) * -1) 0 0;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+/* Or pick a session: SessionTypeOption cards in two columns. */
+.other {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.types {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.type {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: var(--space-2) 10px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-1);
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color var(--motion-color), background var(--motion-color);
+}
+
+.type:hover {
+  border-color: var(--color-hairline-strong);
+}
+
+.type:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+.type[aria-checked='true'] {
+  border-color: var(--ac-35);
+  background: var(--ac-08);
+}
+
+/* Figma Radio 36:7, drawn here because the whole card is the radio. */
+.radio {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--color-border-control);
+  border-radius: 50%;
+  background: var(--color-workspace-well);
+}
+
+.type[aria-checked='true'] .radio {
+  border: 5px solid var(--color-primary);
+  background: var(--color-on-primary);
+}
+
+.typeText {
+  composes: textStack from '../../designNext/ui/shared.module.css';
+  gap: 1px;
+}
+
+.typeText b {
+  color: var(--color-ink);
+  font: var(--type-body-small-strong);
+}
+
+.typeText span {
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+}
+
+/* Figma InlineField: label, then one compact control. */
+.inlineField {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+.select {
+  width: 160px;
+}
+
+/* StatCard 36:87. */
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 14px var(--space-4);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.statValue {
+  color: var(--color-ink);
+  font: var(--type-body-small-strong);
+}
+
+.statNote {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+.statWarn {
+  border-color: var(--color-warning);
+  background: var(--warning-12);
+}
+
+.statWarn .statValue {
+  color: var(--color-warning);
+}
+
+/* Your marks: ListCard of KeyValueRows. */
+.marks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  list-style: none;
+}
+
+.marks li + li {
+  border-top: 1px solid var(--color-hairline);
+}
+
+.markRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+
+.markRow:hover .markKey {
+  color: var(--color-ink);
+}
+
+.markRow:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+.markKey {
+  flex: 1;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+.markKey::first-letter {
+  text-transform: uppercase;
+}
+
+.markValue {
+  color: var(--color-ink);
+  font: var(--type-mono-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.warn {
+  color: var(--color-warning);
+}
+
+/* SessionPreviewCard 39:188 with PreviewRows. */
+.previewCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 18px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.previewHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.previewTitle {
+  flex: 1;
+  margin: 0;
+  color: var(--color-ink);
+  font: var(--type-heading-card-title);
+  letter-spacing: -0.2px;
+}
+
+.previewCount {
+  color: var(--color-ink-subtle);
+  font: var(--type-mono-status);
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: preview;
+}
+
+.preview li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-hairline);
+  counter-increment: preview;
+}
+
+.preview li::before {
+  content: counter(preview, decimal-leading-zero);
+  flex: none;
+  color: var(--color-ink-tertiary);
+  font: var(--type-mono-micro);
+}
+
+.previewText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink-muted);
+  font: var(--type-body-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.muted {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+@container (max-width: 720px) {
+  .overview {
+    flex-direction: column;
+  }
+}
+
+@container (max-width: 480px) {
+  .types {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero {
+    flex-wrap: wrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .type {
+    transition: none;
+  }
+}

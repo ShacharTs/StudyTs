@@ -1,41 +1,4 @@
-import { PrismaClient } from '@prisma/client';
-import type { McpToolDefinition } from './BaseMcpServer.js';
-
-export const SQLITE_TOOLS: McpToolDefinition[] = [
-  {
-    name: 'read_course_database',
-    description:
-      'Executes a read-only SELECT query on the course database. Automatically limits to 200 rows and previews long strings/JSON (pass rawStrings: true for full text).',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        sql: { type: 'string', description: 'SELECT SQL query' },
-        rawStrings: { type: 'boolean', description: 'Disable string truncation for raw values' },
-      },
-      required: ['sql'],
-    },
-  },
-  {
-    name: 'show_database_tables',
-    description:
-      'Returns sorted database tables, column definitions (PK, NOT NULL), and foreign key relations.',
-    inputSchema: {
-      type: 'object',
-      properties: {},
-    },
-  },
-  {
-    name: 'list_lectures',
-    description:
-      'Lists topics as columns + rows (course, week, section, topic_id, title, has_scene), sorted by course hierarchy; at most 200 rows.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        course_id: { type: 'string', description: 'Optional course id filter (e.g. computer-networking)' },
-      },
-    },
-  },
-];
+import type { PrismaClient } from '@prisma/client';
 
 interface TableInfoRow {
   name: string;
@@ -50,38 +13,51 @@ interface ForeignKeyRow {
   to: string;
 }
 
-/** One short string per column; PRAGMA returns BigInt flags, so nothing raw is passed through. */
+// One short string per column; PRAGMA returns BigInt flags, so nothing raw is passed through.
 function describeColumn(c: TableInfoRow): string {
   const flags = [Number(c.pk) > 0 ? 'PK' : '', Number(c.notnull) > 0 ? 'NOT NULL' : ''].filter(Boolean).join(' ');
   return `${c.name} ${c.type}${flags ? ` ${flags}` : ''}`;
 }
 
-const LITERAL = /'(?:[^']|'')*'|"(?:[^"]|"")*"/g;
+// Mask quoted values and comments while preserving statement offsets.
+const SQL_QUOTED_OR_COMMENT = /'(?:[^']|'')*'|"(?:[^"]|"")*"|`(?:[^`]|``)*`|\[[^\]]*\]|--[^\r\n]*|\/\*[\s\S]*?(?:\*\/|$)/g;
+
+function sqlCode(sql: string): string {
+  return sql.replace(SQL_QUOTED_OR_COMMENT, (part) => (part.startsWith('--') || part.startsWith('/*') ? ' ' : '~').repeat(part.length));
+}
 
 export function validateReadOnlySql(sql: string): void {
-  const trimmed = sql.trim();
-  const normalized = trimmed.toUpperCase();
-  if (!normalized.startsWith('SELECT') && !normalized.startsWith('WITH') && !normalized.startsWith('PRAGMA TABLE_INFO')) {
-    throw new Error('Only read-only SELECT queries are permitted');
+  const code = sqlCode(sql).trim().replace(/;$/, '').trimEnd();
+  if (code.includes(';')) throw new Error('sql: send exactly one read-only statement');
+  if (!/^(?:SELECT|WITH)\b|^PRAGMA\s+TABLE_INFO\s*\(\s*[\w~.]+\s*\)$/i.test(code)) {
+    throw new Error('Only read-only SELECT, WITH, or PRAGMA table_info queries are permitted');
   }
-  const forbidden = ['INSERT', 'UPDATE', 'DELETE', 'DROP', 'ALTER', 'TRUNCATE', 'REPLACE', 'ATTACH', 'DETACH', 'VACUUM'];
-  for (const word of forbidden) {
-    const regex = new RegExp(`\\b${word}\\b`, 'i');
-    if (regex.test(trimmed)) {
-      throw new Error(`Forbidden SQL mutation keyword detected: ${word}`);
-    }
-  }
-  if (/(^|[^:\w]):[A-Za-z_]\w*|\?|\$\d+/.test(trimmed.replace(LITERAL, "''"))) {
-    throw new Error('Named parameters are not supported; write the value into the SQL');
+  const mutation = /\b(?:INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|REPLACE|ATTACH|DETACH|VACUUM)\b/i.exec(code);
+  if (mutation) throw new Error(`sql: read-only queries cannot use ${mutation[0].toUpperCase()}`);
+  if (/[?]|(?:^|[^\w:])[:@$][A-Za-z_0-9]\w*/.test(code)) {
+    throw new Error('sql: use non-parameterized SQL. Write literal values directly.');
   }
 }
 
 const DEFAULT_ROW_LIMIT = 200;
 
+function hasOuterLimit(code: string): boolean {
+  let depth = 0;
+  for (const [token] of code.matchAll(/[()]|\bLIMIT\b/gi)) {
+    if (token === '(') depth++;
+    else if (token === ')') depth--;
+    else if (depth === 0) return true;
+  }
+  return false;
+}
+
 /** Keeps a careless SELECT from returning the whole database into the model's context. */
 export function withDefaultLimit(sql: string): string {
-  const bare = sql.trim().replace(/;+\s*$/, '');
-  if (!/^(SELECT|WITH)\b/i.test(bare) || /\blimit\b/i.test(bare.replace(LITERAL, "''"))) return bare;
+  const trimmed = sql.trim();
+  const code = sqlCode(trimmed).trimEnd();
+  const end = code.endsWith(';') ? code.length - 1 : code.length;
+  const bare = trimmed.slice(0, end).trimEnd();
+  if (!/^\s*(SELECT|WITH)\b/i.test(code) || hasOuterLimit(code)) return bare;
   return `${bare} LIMIT ${DEFAULT_ROW_LIMIT}`;
 }
 
@@ -101,19 +77,25 @@ async function columnHint(prisma: PrismaClient, sql: string, detail: string): Pr
   }
 }
 
+// A one-line description of a long JSON text, or null when it is not JSON (then the caller truncates it as text).
+function jsonSummary(val: string): string | null {
+  const looksJson = (val.startsWith('{') && val.endsWith('}')) || (val.startsWith('[') && val.endsWith(']'));
+  if (!looksJson) return null;
+  try {
+    const parsed = JSON.parse(val) as Record<string, unknown> | unknown[];
+    const isArr = Array.isArray(parsed);
+    const count = isArr ? parsed.length : Object.keys(parsed).length;
+    return `${val.slice(0, 80)}... [JSON ${isArr ? 'array' : 'object'}: ${count} entries, ${val.length} chars]`;
+  } catch {
+    return null;
+  }
+}
+
 /** Formats long strings or huge JSON payloads smartly for readability and token efficiency. */
 export function formatSmartValue(val: unknown, maxLen = 160): unknown {
   if (typeof val !== 'string' || val.length <= maxLen) return val;
-  if ((val.startsWith('{') && val.endsWith('}')) || (val.startsWith('[') && val.endsWith(']'))) {
-    try {
-      const parsed = JSON.parse(val) as Record<string, unknown> | unknown[];
-      const isArr = Array.isArray(parsed);
-      const count = isArr ? parsed.length : Object.keys(parsed).length;
-      return `${val.slice(0, 80)}... [JSON ${isArr ? 'array' : 'object'}: ${count} entries, ${val.length} chars]`;
-    } catch {
-      // Not valid JSON, fall through to text truncation
-    }
-  }
+  const summary = jsonSummary(val);
+  if (summary) return summary;
   return `${val.slice(0, maxLen - 20)}... [${val.length} chars]`;
 }
 
@@ -127,12 +109,16 @@ export function formatSmartRow(row: Record<string, unknown>, rawStrings = false)
   return out;
 }
 
+// A title is {en, he} or, from a catalog that has one language, a plain string.
 const LIST_TOPICS_SQL = `SELECT c.id AS course, w.week_key AS week, t.section AS section, t.topic_id AS topic_id,
-  json_extract(t.title, '$.en') AS title, CASE WHEN t.scene IS NULL THEN 0 ELSE 1 END AS has_scene
+  COALESCE(json_extract(t.title, '$.en'), json_extract(t.title, '$')) AS title,
+  CASE WHEN t.scene IS NOT NULL OR t.model IS NOT NULL THEN 1 ELSE 0 END AS has_scene,
+  CASE WHEN json_type(t.model, '$.steps') = 'array' THEN 'steps'
+       WHEN json_type(t.model, '$.motions') = 'array' THEN 'clips' END AS lesson_type
   FROM topics t JOIN weeks w ON w.id = t.week_id JOIN courses c ON c.id = w.course_id`;
 
 // Column names once, then one array per topic: repeating {course, week, section, ...} on every row is most of the tokens.
-const TOPIC_COLUMNS = ['course', 'week', 'section', 'topic_id', 'title', 'has_scene'] as const;
+const TOPIC_COLUMNS = ['course', 'week', 'section', 'topic_id', 'title', 'has_scene', 'lesson_type'] as const;
 const MAX_TOPIC_ROWS = 200;
 
 export function compactTopics(rows: Record<string, unknown>[]) {
@@ -145,7 +131,7 @@ export function compactTopics(rows: Record<string, unknown>[]) {
   };
 }
 
-export function createSqliteTools(prisma: PrismaClient = new PrismaClient()) {
+export function createSqliteTools(prisma: PrismaClient) {
   return {
     async listTopics(args: Record<string, unknown>): Promise<unknown> {
       const courseId = typeof args.course_id === 'string' && args.course_id ? args.course_id : null;
@@ -171,7 +157,8 @@ export function createSqliteTools(prisma: PrismaClient = new PrismaClient()) {
         const detail = (err instanceof Error ? err.message.trim().split(/\r?\n/).pop() : String(err)) ?? '';
         const hint = await columnHint(prisma, sql, detail);
         throw new Error(
-          `${detail}${hint} — call show_database_tables for the exact table and column names (SQL columns are snake_case, and not every table has every id: join through foreign keys, e.g. topics -> weeks via week_id -> courses via course_id).`
+          `${detail}${hint} — call studyts_read with what=tables for the exact table and column names (SQL columns are snake_case, and not every table has every id: join through foreign keys, e.g. topics -> weeks via week_id -> courses via course_id).`,
+          { cause: err },
         );
       }
     },

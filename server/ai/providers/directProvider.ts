@@ -1,5 +1,5 @@
 import { AiProviderError, type DirectProvider, type AiResponse, type AiMessage, type AiTool } from '../aiProviderContracts.js';
-import { PROVIDER_KEYS, PROVIDER_ENDPOINTS } from '../constants.js';
+import { PROVIDER_KEYS, PROVIDER_ENDPOINTS } from '../../../src/core/shared/aiProviders.js';
 import { log } from '../../utils/log.js';
 import { sendOpenAICompatibleMessage } from './openAiProvider.js';
 import { sendAnthropicMessage } from './anthropicProvider.js';
@@ -46,6 +46,32 @@ const PROVIDER_DISPATCH: Record<DirectProvider, ProviderSender> = {
     sendOpenAICompatibleMessage(customBaseUrl || PROVIDER_ENDPOINTS[PROVIDER_KEYS.PERPLEXITY], apiKey, model, input, tools, fetchFn),
 };
 
+// The 6th argument is either a custom base URL (then fetchFn may follow) or the fetch itself.
+function resolveFetchArgs(
+  customBaseUrlOrFetch: string | typeof fetch | undefined,
+  fetchFn: typeof fetch | undefined,
+): { customBaseUrl?: string; fetchImpl: typeof fetch } {
+  if (typeof customBaseUrlOrFetch === 'function') return { fetchImpl: customBaseUrlOrFetch };
+  if (typeof customBaseUrlOrFetch === 'string') return { customBaseUrl: customBaseUrlOrFetch, fetchImpl: fetchFn ?? fetch };
+  return { fetchImpl: fetch };
+}
+
+function withSignal(baseFetch: typeof fetch, signal: AbortSignal): typeof fetch {
+  return ((url: Parameters<typeof fetch>[0], opts?: Parameters<typeof fetch>[1]) =>
+    baseFetch(url, { ...opts, signal })) as typeof fetch;
+}
+
+function logComplete(provider: string, model: string, durationMs: number, result: AiResponse): void {
+  log.info(`Direct AI call complete (${durationMs}ms)`, {
+    provider,
+    model,
+    durationMs,
+    tokensIn: result.usage?.inputTokens,
+    tokensOut: result.usage?.outputTokens,
+    toolCallsCount: result.toolCalls?.length || 0,
+  });
+}
+
 export async function sendDirectMessage(
   provider: DirectProvider,
   apiKey: string,
@@ -59,23 +85,8 @@ export async function sendDirectMessage(
   const startedAt = Date.now();
   log.info(`Direct AI call: provider=${provider}, model=${model}`, { provider, model, hasTools: !!(tools && tools.length > 0) });
 
-  let customBaseUrl: string | undefined;
-  let effectiveFetch: typeof fetch = fetch;
-
-  if (typeof customBaseUrlOrFetch === 'function') {
-    effectiveFetch = customBaseUrlOrFetch;
-  } else if (typeof customBaseUrlOrFetch === 'string') {
-    customBaseUrl = customBaseUrlOrFetch;
-    if (fetchFn) {
-      effectiveFetch = fetchFn;
-    }
-  }
-
-  if (signal) {
-    const baseFetch = effectiveFetch;
-    effectiveFetch = ((url: Parameters<typeof fetch>[0], opts?: Parameters<typeof fetch>[1]) =>
-      baseFetch(url, { ...opts, signal })) as typeof fetch;
-  }
+  const { customBaseUrl, fetchImpl } = resolveFetchArgs(customBaseUrlOrFetch, fetchFn);
+  const effectiveFetch = signal ? withSignal(fetchImpl, signal) : fetchImpl;
 
   const sender = PROVIDER_DISPATCH[provider];
   if (!sender) {
@@ -84,16 +95,7 @@ export async function sendDirectMessage(
 
   try {
     const result = await sender(apiKey, model, input, tools, customBaseUrl, effectiveFetch);
-    const durationMs = Date.now() - startedAt;
-
-    log.info(`Direct AI call complete (${durationMs}ms)`, {
-      provider,
-      model,
-      durationMs,
-      tokensIn: result.usage?.inputTokens,
-      tokensOut: result.usage?.outputTokens,
-      toolCallsCount: result.toolCalls?.length || 0,
-    });
+    logComplete(provider, model, Date.now() - startedAt, result);
 
     return result;
   } catch (err) {
@@ -102,8 +104,7 @@ export async function sendDirectMessage(
       provider,
       model,
       durationMs,
-      error: err instanceof Error ? err.message : String(err),
-    });
+    }, err);
     throw err;
   }
 }

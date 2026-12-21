@@ -1,6 +1,7 @@
 import { useState, useRef, useLayoutEffect } from 'react';
 import { BlurCommitInput } from '@components/shared/BlurCommitInput';
-import { useCanvasStore, setProp, patchObject, pxToMm, mmToPx, type SceneObject } from '@canvasStore';
+import { setProp, pxToMm, mmToPx, type SceneObject } from '@canvasStore';
+import { patchLayout } from '@canvasEditor/saving/sceneSaving';
 import { autoColumnFractions, minFitWidthPx } from '@core/geometry/tableColumns';
 import { detectDirectionFromText } from '@i18n/localizedValue';
 import { useIsPagePreview } from '@canvasEditor/page/pagePreviewContext';
@@ -21,7 +22,7 @@ function readDim(value: unknown, fallback: number): number {
   return Math.min(MAX_DIM, Math.max(1, n));
 }
 
-/** Cells are stored loosely (AI output, resized tables), so always read through a rows x cols grid. */
+// Cells are stored loosely (AI output, resized tables), so always read through a rows x cols grid.
 function gridOf(cells: unknown, rows: number, cols: number): string[][] {
   const source = Array.isArray(cells) ? (cells as unknown[][]) : [];
   return Array.from({ length: rows }, (_, r) =>
@@ -32,7 +33,7 @@ function gridOf(cells: unknown, rows: number, cols: number): string[][] {
   );
 }
 
-/** A fraction as a percentage custom property; the CSS module decides which property uses it. */
+// A fraction as a percentage custom property; the CSS module decides which property uses it.
 function percentVar(name: string, fraction: number): React.CSSProperties {
   return { [name]: `${fraction * 100}%` } as React.CSSProperties;
 }
@@ -43,7 +44,7 @@ export function TableView({ obj }: { obj: SceneObject }) {
   const cols = readDim(p.cols, 3);
   const grid = gridOf(p.cells, rows, cols);
   const headerRow = p.headerRow !== false;
-  const fontSize = (p.fontSize as number) ?? 11;
+  const fontSize = (p.fontSize as number) ?? 12;
 
   const [editing, setEditing] = useState<Position | null>(null);
   const [draft, setDraft] = useState('');
@@ -62,7 +63,7 @@ export function TableView({ obj }: { obj: SceneObject }) {
     const capMm = widthCapMm(obj, pageWidthOf(obj.id));
     const w = fitWidthMm(pxToMm(minFitWidthPx(grid, cols, fontPx)), capMm);
     if (widthDiffers(w, obj.w) || obj.props.maxWidth !== capMm) {
-      useCanvasStore.getState()._api.patchRaw(obj.id, { w, props: { ...obj.props, maxWidth: capMm } });
+      patchLayout(obj.id, { w, props: { ...obj.props, maxWidth: capMm } });
     }
   }, [grid, cols, fontPx, autoFit, ownWidths, obj, isPreview]);
 
@@ -72,7 +73,7 @@ export function TableView({ obj }: { obj: SceneObject }) {
     const el = tableRef.current;
     if (isPreview || !el) return;
     const naturalH = Math.ceil(pxToMm(el.offsetHeight) * 2) / 2;
-    if (Math.abs(naturalH - obj.h) > HEIGHT_EPSILON_MM) patchObject(obj.id, { h: naturalH }, 'Auto-fit table');
+    if (Math.abs(naturalH - obj.h) > HEIGHT_EPSILON_MM) patchLayout(obj.id, { h: naturalH });
   }, [p.cells, p.colWidths, draft, fontSize, rows, cols, obj.w, obj.h, obj.id, isPreview]);
 
   const commit = (value: string) => {

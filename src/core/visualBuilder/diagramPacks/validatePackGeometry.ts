@@ -1,5 +1,6 @@
 import { PACK_LIMITS, PACK_STROKE_SCALINGS, type StylePackIssue } from './stylePackFormat';
-import { checkArray, checkEnum, checkId, checkNumberIn, checkUnknownFields, isRecord, packIssue } from './validatePackPrimitives';
+import { checkArray, checkEnum, checkId, checkNumberIn, checkUnknownFields, packIssue } from './validatePackPrimitives';
+import { isRecord } from '../../shared/valueHelpers';
 
 const UNIT_RANGE: readonly [number, number] = [0, 1];
 const SIGNED_UNIT_RANGE: readonly [number, number] = [-1, 1];

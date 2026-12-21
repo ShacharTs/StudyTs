@@ -1,2 +1,64 @@
-.icon { font-size: 16px; }
-button.closeBtn { padding: 4px 8px; }
+/* Figma 04 Settings (B). */
+.page {
+  display: flex;
+  flex: 1;
+  /* Without this a long unwrapped line (the MCP command boxes) widens the page past the window. */
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  outline: none;
+}
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: var(--overlay-scrim);
+}
+
+.dialog {
+  display: flex;
+  width: 100%;
+  max-width: 1040px;
+  height: min(720px, 100%);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-canvas);
+  box-shadow: var(--shadow-overlay);
+  outline: none;
+}
+
+.layout {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.content {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: var(--space-6) 48px;
+  background: var(--color-canvas);
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  width: min(720px, 100%);
+  /* Centered in the free space, so wide windows don't leave everything on the left. */
+  margin-inline: auto;
+}
+
+/* Logs need the width: Figma 04 Logs & diagnostics runs the log table across the whole content area. */
+.wide {
+  width: min(1040px, 100%);
+}

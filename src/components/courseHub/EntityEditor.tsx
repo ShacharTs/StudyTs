@@ -1,4 +1,3 @@
-// src/components/courseHub/EntityEditor.tsx
 /**
  * Floating field panel for editing course/week/topic entities in the content
  * editor. Mirrors BlockContentEditor.tsx's contract: local field state, Apply
@@ -6,22 +5,25 @@
  * call sites (CourseHub.tsx, HomeDashboard.tsx) own persistence and reload.
  */
 
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import buttons from './courseHubButtons.module.css';
+import fields from './courseHubFields.module.css';
+import { Button } from '@components/designNext/ui/Button';
+import { IconButton } from '@components/designNext/ui/IconButton';
 import { validateSlugForCreate } from './entityEditorSlug';
 import { slugInfo, fieldReader, deriveSlug, buildSave, type EntityKind, type FieldReader, type SlugInfo } from './entityEditorLogic';
 import { useTranslation, HUB_TEXT, normalizeUserText } from '@i18n';
 import styles from './EntityEditor.module.css';
 import { detectDirectionFromText } from '@i18n/localizedValue';
-import { TopicTypePicker, TopicTypeNote, type TopicContentType } from './TopicTypePicker';
+import { TopicTypePicker, TopicTypeNote, type TopicContentType, type TopicPick } from './TopicTypePicker';
 import { pickFunnyTopicTitle } from './funnyTopicTitle';
 import { TopicAttachmentsField } from './TopicAttachmentsField';
+import { linkUrlOf } from '@core/shared/topicAttachment';
+import { TopicLinkInput } from './TopicLinkInput';
 import { TopicFilePicker } from './TopicFilePicker';
 import type { TopicAttachment } from '@core/shared/topicAttachment';
 
-/** A new topic saved without a title gets a joke title, so Apply never dead-ends on an empty name. */
+// A new topic saved without a title gets a joke title, so Apply never dead-ends on an empty name.
 function withFunnyTopicTitle(
   kind: EntityKind,
   isCreating: boolean,
@@ -43,24 +45,32 @@ interface TextFieldProps {
   label: string;
   placeholder?: string;
   multiline?: boolean;
+  // Only single-line inputs submit on Enter; a textarea keeps Enter for a newline.
+  onEnter?: () => void;
 }
 
-function TextField({ field, setField, name, label, placeholder, multiline = false }: TextFieldProps) {
+function TextField({ field, setField, name, label, placeholder, multiline = false, onEnter }: TextFieldProps) {
   const val = normalizeUserText(field(name, ''));
   const dir = detectDirectionFromText(val);
+  const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // IME composition also uses Enter to accept a candidate; that must not submit.
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing || !onEnter) return;
+    e.preventDefault();
+    onEnter();
+  };
   return (
     <>
-      <label className={buttons.label}>{label}</label>
+      <label className={fields.label}>{label}</label>
       {multiline ? (
         <textarea
           dir={dir}
-          className={buttons.field}
+          className={fields.field}
           value={val}
           placeholder={placeholder ?? `${label}...`}
           onChange={(e) => setField(name, e.target.value)}
         />
       ) : (
-        <input dir={dir} className={buttons.field} value={val} placeholder={placeholder ?? `${label}...`} onChange={(e) => setField(name, e.target.value)} />
+        <input dir={dir} className={fields.field} value={val} placeholder={placeholder ?? `${label}...`} onChange={(e) => setField(name, e.target.value)} onKeyDown={onKeyDown} />
       )}
     </>
   );
@@ -79,6 +89,9 @@ function KindFields({ kind, field, setField }: KindFieldsProps) {
   if (kind === 'week') return null;
   return (
     <>
+      {kind === 'course' && (
+        <TextField field={field} setField={setField} name="subtitle" label={val(HUB_TEXT.fieldSubtitle)} placeholder={val(HUB_TEXT.subtitlePlaceholder)} />
+      )}
       <TextField field={field} setField={setField} name="description" label={val(HUB_TEXT.fieldDescription)} placeholder={val(HUB_TEXT.descriptionPlaceholder)} multiline />
     </>
   );
@@ -99,7 +112,9 @@ interface EntityEditorProps {
   onClose: () => void;
 }
 
-const HEADING = { course: HUB_TEXT.editCourse, week: HUB_TEXT.editSection, topic: HUB_TEXT.editTopic } as const;
+const EDIT_HEADING = { course: HUB_TEXT.editCourse, week: HUB_TEXT.editSection, topic: HUB_TEXT.editTopic } as const;
+const NEW_HEADING = { course: HUB_TEXT.newCourse, week: HUB_TEXT.newSection, topic: HUB_TEXT.newTopic } as const;
+const TITLE_PLACEHOLDER = { course: HUB_TEXT.titlePlaceholder, week: HUB_TEXT.placeholderSection, topic: HUB_TEXT.placeholderTopic } as const;
 const ID_LABEL = { course: HUB_TEXT.courseIdLabel, week: HUB_TEXT.sectionIdLabel, topic: HUB_TEXT.topicIdLabel } as const;
 
 interface TopicFieldsProps {
@@ -110,23 +125,34 @@ interface TopicFieldsProps {
   setField: (key: string, value: unknown) => void;
 }
 
-/** The topic-only controls: the type choice on create, the type and attachments on edit. */
+// The topic-only controls: the type choice on create, the type and attachments on edit.
 function TopicFields({ isCreating, initial, courseId, field, setField }: TopicFieldsProps) {
   if (isCreating) {
+    const linkOnly = field('linkOnly', false) === true;
     const type = field('contentType', 'canvas') as TopicContentType;
     // The document's own name becomes the topic title, so no second name is needed; it can be renamed later.
     const chooseFile = (file: File | null) => {
       setField('pendingFile', file);
       if (file && normalizeUserText(String(field('title', ''))).trim() === '') setField('title', fileTitleOf(file.name));
     };
-    const chooseType = (next: TopicContentType) => {
-      setField('contentType', next);
+    // A link names the lesson after its site, unless a name was already typed.
+    const chooseLink = (value: string) => {
+      setField('pendingLink', value);
+      const url = linkUrlOf(value);
+      if (url && normalizeUserText(String(field('title', ''))).trim() === '') setField('title', new URL(url).hostname.replace(/^www\./, ''));
+    };
+    // A link lesson is saved as a document lesson that holds only a web page or video link.
+    const chooseType = (next: TopicPick) => {
+      setField('linkOnly', next === 'link');
+      setField('contentType', next === 'link' ? 'file' : next);
       if (next !== 'file') setField('pendingFile', null);
+      if (next !== 'file' && next !== 'link') setField('pendingLink', '');
     };
     return (
       <>
-        <TopicTypePicker value={type} onChange={chooseType} />
-        {type === 'file' && <TopicFilePicker file={field('pendingFile', null) as File | null} onPick={(file) => chooseFile(file)} />}
+        <TopicTypePicker value={linkOnly ? 'link' : type} onChange={chooseType} />
+        {type === 'file' && !linkOnly && <TopicFilePicker file={field('pendingFile', null) as File | null} onPick={(file) => chooseFile(file)} />}
+        {type === 'file' && <TopicLinkInput value={String(field('pendingLink', ''))} onChange={chooseLink} />}
       </>
     );
   }
@@ -150,7 +176,7 @@ function fileTitleOf(name: string): string {
   return dot > 0 ? name.slice(0, dot) : name;
 }
 
-/** Derives the id from the title that will actually be saved, which may be the joke title. */
+// Derives the id from the title that will actually be saved, which may be the joke title.
 function buildNamedSave(kind: EntityKind, info: SlugInfo, fields: Record<string, unknown>, initial: Record<string, unknown>) {
   const field = fieldReader(fields, initial);
   const slug = deriveSlug(info, field, normalizeUserText(field('title', '')));
@@ -164,12 +190,33 @@ export const EntityEditor: React.FC<EntityEditorProps> = ({ kind, initial, cours
   const [error, setError] = useState<string | null>(null);
   const field = fieldReader(fields, initial);
   const setField = (key: string, value: unknown) => setFields((prev) => ({ ...prev, [key]: value }));
+  const panelRef = useRef<HTMLDivElement>(null);
+  // Held in a ref so a parent that passes a new onClose each render does not re-run the focus effect and steal focus from the inputs.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    // Focus the first input so typing right away lands in the title; the panel is the fallback.
+    const firstInput = panelRef.current?.querySelector<HTMLInputElement>('input');
+    (firstInput ?? panelRef.current)?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      previous?.focus?.();
+    };
+  }, []);
 
   const info = slugInfo(kind, initial);
   const { isCreating } = info;
   const derivedSlug = deriveSlug(info, field, normalizeUserText(field('title', '')));
+  const heading = val(isCreating ? NEW_HEADING[kind] : EDIT_HEADING[kind]);
+  const primaryLabel = val(isCreating ? HUB_TEXT.create : HUB_TEXT.save);
 
   const handleApply = () => {
+    // A second Enter while the first save is in flight must not save again.
+    if (saving) return;
     const named = withFunnyTopicTitle(kind, isCreating, fields, field, val);
     const { effectiveFields, slugValue } = buildNamedSave(kind, info, named, initial);
 
@@ -188,20 +235,22 @@ export const EntityEditor: React.FC<EntityEditorProps> = ({ kind, initial, cours
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
-      transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
-      className={`${styles.panel} ${buttons.panel}`}
+    <div className={styles.scrim}>
+    <div
+      ref={panelRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={heading}
+      tabIndex={-1}
+      className={styles.panel}
     >
       <div className={styles.header}>
-        <span className={styles.heading}>{val(HEADING[kind])}</span>
-        <button type="button" onClick={onClose} className={buttons.icon} aria-label={val(HUB_TEXT.close)}><X size={13} /></button>
+        <span className={styles.heading}>{heading}</span>
+        <IconButton icon={X} label={val(HUB_TEXT.close)} onClick={onClose} />
       </div>
       {error && <ErrorBanner error={error} />}
       <div className={styles.fields}>
-        <TextField field={field} setField={setField} name="title" label={val(HUB_TEXT.fieldTitle)} placeholder={val(HUB_TEXT.titlePlaceholder)} />
+        <TextField field={field} setField={setField} name="title" label={val(HUB_TEXT.fieldTitle)} placeholder={val(TITLE_PLACEHOLDER[kind])} onEnter={handleApply} />
         {isCreating && (
           <p className={styles.hint}>
             {val(ID_LABEL[kind])}: <code>{derivedSlug || val(HUB_TEXT.idWaitingForTitle)}</code> — {val(HUB_TEXT.idDerivedNote)}
@@ -213,11 +262,13 @@ export const EntityEditor: React.FC<EntityEditorProps> = ({ kind, initial, cours
         )}
       </div>
       <div className={styles.footer}>
-        <button type="button" onClick={handleApply} disabled={saving} className={buttons.primary}>
-          {saving ? val(HUB_TEXT.saving) : val(HUB_TEXT.apply)}
-        </button>
-        <button type="button" onClick={onClose} disabled={saving} className={buttons.secondary}>{val(HUB_TEXT.cancel)}</button>
+        {/* Cancel, then the action, at the end: the order every other dialog uses (Figma 02 Lobby · New course). */}
+        <Button onClick={onClose} disabled={saving}>{val(HUB_TEXT.cancel)}</Button>
+        <Button variant="accent" onClick={handleApply} disabled={saving}>
+          {saving ? val(HUB_TEXT.saving) : primaryLabel}
+        </Button>
       </div>
-    </motion.div>
+    </div>
+    </div>
   );
 };

@@ -1,0 +1,35 @@
+.radio {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-full);
+  background: var(--color-workspace-well);
+  appearance: none;
+  cursor: pointer;
+}
+
+.radio:checked {
+  border: 1.5px solid var(--color-primary);
+}
+
+.radio:checked::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+}
+
+.radio:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+.radio:disabled {
+  opacity: 0.4;
+  cursor: default;
+}

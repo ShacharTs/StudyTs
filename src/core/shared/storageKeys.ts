@@ -1,12 +1,10 @@
 export const STORAGE_KEYS = {
+  stepsDrawerOpen: 'stepsDrawerOpen',
   lang: 'lang',
-  accent: 'accent',
   blockStyle: 'blockStyle',
   uiScale: 'uiScale',
   themeMode: 'themeMode',
   sidebarOpen: 'sidebarOpen',
-  aiHistory: 'aiHistory',
-  aiChatMessages: 'aiChatMessages',
   aiCustomRules: 'aiCustomRules',
   aiDirectProvider: 'aiDirectProvider',
   aiOmnirouteKey: 'aiOmnirouteKey',
@@ -18,13 +16,22 @@ export const STORAGE_KEYS = {
   aiPanelWidth: 'aiPanelWidth',
   aiChatAutoscroll: 'aiChatAutoscroll',
   canvasPalette: 'canvasPalette',
-  workspaceMode: 'workspaceMode',
-  customModes: 'customModes',
-  autoSavePrefix: 'autoSavePrefix:',
+  // Legacy design switch value; removed once at boot, never read or written again.
+  // ponytail: one-time cleanup, delete after two releases
+  legacyDesignVersion: 'designVersion',
+  visitHistory: 'visitHistory',
+  sidebarExpandedWeeks: 'sidebarExpandedWeeks',
+  // Legacy single right-dock flag; read once as the Properties default, never written again.
+  canvasRightDockOpen: 'canvasRightDockOpen',
+  canvasPanelsOpen: 'canvasPanelsOpen',
+  canvasRulerVisible: 'canvasRulerVisible',
+  canvasRightColumnWidth: 'canvasRightColumnWidth',
+  canvasPropertiesSections: 'canvasPropertiesSections',
   preMigrationBackupPrefix: 'preMigrationBackup:',
+  // Per-course keys: the prefix plus the course id.
+  courseTabPrefix: 'studyts.courseTab.',
+  hiddenSourcesPrefix: 'studyts.examStudio.hiddenSources.',
 } as const;
-
-export type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
 
 export function getProviderKeyStorageName(provider: string): string {
   return `ai_${provider}_key`;

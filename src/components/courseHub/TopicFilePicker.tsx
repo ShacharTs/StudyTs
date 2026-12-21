@@ -1,10 +1,9 @@
-// src/components/courseHub/TopicFilePicker.tsx
 /** Picks the document for a new file topic. Nothing is uploaded until the topic is saved. */
 import React, { useState } from 'react';
 import { useTranslation, HUB_TEXT } from '@i18n';
 import { attachmentTypeOf } from '@core/shared/topicAttachment';
 import { FileDropzone } from './FileDropzone';
-import styles from './TopicFilePicker.module.css';
+import styles from './EntityEditor.module.css';
 import { extensionOf } from './topicFileUpload';
 
 const ACCEPT = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.txt,.md';

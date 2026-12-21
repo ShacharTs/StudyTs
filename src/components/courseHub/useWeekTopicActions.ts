@@ -1,22 +1,12 @@
-// src/components/courseHub/useWeekTopicActions.ts
 import { useState } from 'react';
+import { apiJson, jsonInit, serverErrorOf } from '@core/apiClient';
 import type { TopicCatalogEntry } from '../../core/courseDataLoader';
-import { buildVisualAuthoringUrl } from '../visualAuthoring/visualAuthoringRoute';
 import { uploadTopicFile } from './topicFileUpload';
+import { linkAttachment, linkUrlOf } from '@core/shared/topicAttachment';
 
-async function postAction(url: string, body: Record<string, unknown>): Promise<{ updatedId: string }> {
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const parsed = await response.json();
-  if (!response.ok) {
-    const error = new Error(parsed.error ?? 'Save failed') as Error & { status?: number };
-    error.status = response.status;
-    throw error;
-  }
-  return parsed;
+// A failure is an ApiError, so callers can read its status.
+function postAction(url: string, body: Record<string, unknown>): Promise<{ updatedId: string }> {
+  return apiJson(url, jsonInit('POST', body), { failure: (_res, data) => serverErrorOf(data) ?? 'Save failed' });
 }
 
 export type EditingTopic = {
@@ -25,14 +15,11 @@ export type EditingTopic = {
   topic: TopicCatalogEntry | null;
 };
 
-/** The authoring page is its own entry point (not a course route), so reaching it is a full navigation. */
-const openAuthoringPage = (url: string): void => window.location.assign(url);
 
 export function useWeekTopicActions(
   courseId: string,
   refreshRegistry: () => Promise<void> | void,
   onSelectTopic?: (topicId: string) => void,
-  openAuthoring: (url: string) => void = openAuthoringPage
 ) {
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmingDeleteWeek, setConfirmingDeleteWeek] = useState<string | null>(null);
@@ -78,6 +65,15 @@ export function useWeekTopicActions(
     await postAction('/api/content-editor/topic', { courseId, weekKey, section, action: 'update', topic: { id: topicId, attachments: [record] } });
   };
 
+  // The topic exists before its file or link does; show the card now so a failed upload cannot hide it.
+  const attachPendings = async (fields: Record<string, unknown>, topicId: string, weekKey: string, section: 'lectures' | 'practice') => {
+    const link = fields.contentType === 'file' && typeof fields.pendingLink === 'string' ? linkUrlOf(fields.pendingLink) : null;
+    if (!(fields.pendingFile instanceof File) && !link) return;
+    await refreshRegistry();
+    if (fields.pendingFile instanceof File) await attachPendingFile(fields.pendingFile, topicId, weekKey, section);
+    else if (link) await postAction('/api/content-editor/topic', { courseId, weekKey, section, action: 'update', topic: { id: topicId, attachments: [linkAttachment(link)] } });
+  };
+
   const handleSaveTopic = (
     weekKey: string,
     section: 'lectures' | 'practice',
@@ -109,16 +105,7 @@ export function useWeekTopicActions(
           },
         };
     return postAction('/api/content-editor/topic', body).then(async (res) => {
-      if (!existing && fields.pendingFile instanceof File) {
-        // The topic exists before its file does; show the card now so a failed upload cannot hide it.
-        await refreshRegistry();
-        await attachPendingFile(fields.pendingFile, res.updatedId, weekKey, section);
-      }
-      if (!existing && fields.contentType === 'stepPlayer') {
-        // A new step player has nothing to show yet: go straight to building it.
-        openAuthoring(buildVisualAuthoringUrl({ courseId, weekKey, section, topicId: res.updatedId }));
-        return undefined;
-      }
+      if (!existing) await attachPendings(fields, res.updatedId, weekKey, section);
       if (!existing) {
         if (onSelectTopic) {
           onSelectTopic(res.updatedId);

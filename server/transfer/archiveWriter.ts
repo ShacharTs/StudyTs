@@ -14,11 +14,13 @@ function stringify(value: unknown): string {
 
 function buildTopicFiles(weekKey: string, topic: TopicPayload): CourseZipFile[] {
   const files: CourseZipFile[] = [];
-  const basePath = `${weekKey}/${topic.topicId}`;
+  // The section folder keeps practice apart from lectures; the files list is what makes a topic a file lesson.
+  const basePath = `${weekKey}/${topic.section}/${topic.topicId}`;
   const topicMeta = {
     title: topic.title,
     description: topic.description,
     position: topic.position,
+    ...(Array.isArray(topic.attachments) ? { attachments: topic.attachments } : {}),
   };
   files.push({ path: `${basePath}/topic.json`, content: stringify(topicMeta) });
 
@@ -34,11 +36,20 @@ function buildTopicFiles(weekKey: string, topic: TopicPayload): CourseZipFile[] 
   return files;
 }
 
-export function archiveFilesForCourse(
-  course: CourseWithTree,
-  options?: { packs?: { lang: string; content: string }[] },
-): CourseZipFile[] {
-  const courseMeta = {
+// weeks.json, then every topic's files, weeks in creation order and topics in position order.
+function weekFiles(course: CourseWithTree): CourseZipFile[] {
+  const sortedWeeks = [...(course.weeks || [])].sort((a, b) => a.id - b.id);
+  const weeksData = sortedWeeks.map((w, idx) => ({ weekKey: w.weekKey, title: w.title, position: idx }));
+  const files: CourseZipFile[] = [{ path: 'weeks.json', content: stringify(weeksData) }];
+  for (const week of sortedWeeks) {
+    const sortedTopics = [...(week.topics || [])].sort((a, b) => a.position - b.position);
+    for (const topic of sortedTopics) files.push(...buildTopicFiles(week.weekKey, topic));
+  }
+  return files;
+}
+
+function courseMeta(course: CourseWithTree) {
+  return {
     id: course.id,
     code: course.code,
     icon: course.icon,
@@ -49,31 +60,30 @@ export function archiveFilesForCourse(
     description: course.description,
     badge: course.badge,
   };
+}
 
+export function archiveFilesForCourse(
+  course: CourseWithTree,
+  options?: {
+    packs?: { lang: string; content: string }[];
+    assets?: { path: string; content: Uint8Array }[];
+    audio?: { name: string; content: Uint8Array }[];
+    examBanks?: unknown;
+  },
+): CourseZipFile[] {
   const files: CourseZipFile[] = [
-    { path: 'course.json', content: stringify(courseMeta) },
+    { path: 'course.json', content: stringify(courseMeta(course)) },
   ];
 
-  const sortedWeeks = [...(course.weeks || [])].sort((a, b) => a.id - b.id);
-  const weeksData = sortedWeeks.map((w, idx) => ({
-    weekKey: w.weekKey,
-    title: w.title,
-    position: idx,
-  }));
-  files.push({ path: 'weeks.json', content: stringify(weeksData) });
+  files.push(...weekFiles(course));
 
-  for (const week of sortedWeeks) {
-    const sortedTopics = [...(week.topics || [])].sort((a, b) => a.position - b.position);
-    for (const topic of sortedTopics) {
-      files.push(...buildTopicFiles(week.weekKey, topic));
-    }
+  for (const pack of options?.packs ?? []) {
+    files.push({ path: `packs/${pack.lang}.json`, content: pack.content });
   }
 
-  if (options?.packs) {
-    for (const pack of options.packs) {
-      files.push({ path: `packs/${pack.lang}.json`, content: pack.content });
-    }
-  }
+  files.push(...(options?.assets ?? []).map((asset) => ({ path: `assets/${asset.path}`, content: asset.content })));
+  files.push(...(options?.audio ?? []).map((sound) => ({ path: `studio-audio/${sound.name}`, content: sound.content })));
+  if (options?.examBanks !== undefined) files.push({ path: 'exam-banks.json', content: stringify(options.examBanks) });
 
   return files;
 }
@@ -83,6 +93,9 @@ export function buildArchive(
   kind: ArchiveKind,
   appVersion: string,
   coursePacks?: Record<string, { lang: string; content: string }[]>,
+  courseAssets?: Record<string, { path: string; content: Uint8Array }[]>,
+  courseAudio?: Record<string, { name: string; content: Uint8Array }[]>,
+  courseExamBanks?: Record<string, unknown>,
 ): Uint8Array {
   const ids = courses.map((c) => c.id);
   const manifest = buildManifest(ids, kind, appVersion);
@@ -93,7 +106,7 @@ export function buildArchive(
 
   for (const course of courses) {
     const packs = coursePacks?.[course.id];
-    const courseFiles = archiveFilesForCourse(course, { packs });
+    const courseFiles = archiveFilesForCourse(course, { packs, assets: courseAssets?.[course.id], audio: courseAudio?.[course.id], examBanks: courseExamBanks?.[course.id] });
     for (const file of courseFiles) {
       allFiles.push({
         path: `courses/${course.id}/${file.path}`,

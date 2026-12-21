@@ -1,3 +1,4 @@
+import { errorMessage } from '@core/shared/valueHelpers';
 
 interface ContentEditorSendResult {
   ok: boolean;
@@ -35,7 +36,7 @@ export async function sendContentEditorRequest(
     return {
       ok: false,
       status: 0,
-      error: err instanceof Error ? err.message : String(err),
+      error: errorMessage(err),
     };
   }
 }
@@ -68,49 +69,79 @@ export function matchCourseKey(registry: Record<string, unknown>, rawId: string)
   return Object.keys(registry).find((k) => k.toLowerCase() === rawId.toLowerCase() || squash(k) === wanted);
 }
 
+// Looks the course up in the live registry; null when the registry cannot be read or has no match.
+async function registryKeyFor(ctx: RecoveryContext, rawCourseId: string): Promise<string | undefined> {
+  try {
+    const regRes = await ctx.fetchImpl('/api/registry');
+    return regRes.ok ? matchCourseKey(await regRes.json(), rawCourseId) : undefined;
+  } catch {
+    return undefined; // live registry fetch failure ignored, keeping the original response
+  }
+}
+
 // Recovery 1: course id has the wrong casing/separators -> look it up in the live registry and retry.
 export const recoverCourseCasing: Recovery = async (ctx, res) => {
   const rawCourseId = (ctx.args.courseId || ctx.args.id) as string | undefined;
   if (res.ok || !isCourseNotFound(res.error) || !rawCourseId) return res;
-  try {
-    const regRes = await ctx.fetchImpl('/api/registry');
-    if (!regRes.ok) return res;
-    const matchedKey = matchCourseKey(await regRes.json(), rawCourseId);
-    if (!matchedKey) return res;
-    if (ctx.args.courseId) ctx.args.courseId = matchedKey;
-    if (ctx.args.id) ctx.args.id = matchedKey;
-    return await retry(ctx);
-  } catch {
-    return res; // live registry fetch failure ignored, keeping the original response
-  }
+  const matchedKey = await registryKeyFor(ctx, rawCourseId);
+  if (!matchedKey) return res;
+  renameCourseArgs(ctx.args, matchedKey);
+  return retry(ctx);
 };
 
+function renameCourseArgs(args: Record<string, unknown>, key: string): void {
+  if (args.courseId) args.courseId = key;
+  if (args.id) args.id = key;
+}
+
+// True for a create call of the given tool (the course or topic editor).
+function isCreateOf(ctx: RecoveryContext, toolName: string): boolean {
+  return ctx.toolName === toolName && ctx.args.action === 'create';
+}
+
 // Recovery 2: adding a topic to a week that does not exist yet -> create the week silently and retry.
-export const recoverMissingWeek: Recovery = async (ctx, res) => {
-  const weekMissing = res.error?.includes('not found') || res.error?.includes('Week') || res.status === 404;
-  if (res.ok || ctx.toolName !== 'content_editor_topic' || !weekMissing) return res;
+function isMissingWeekError(res: EditorResponse): boolean {
+  return Boolean(res.error?.includes('not found') || res.error?.includes('Week') || res.status === 404);
+}
+
+function createWeekFor(ctx: RecoveryContext) {
   const courseId = (ctx.args.courseId as string) || 'complexity';
   const weekKey = (ctx.args.weekKey as string) || 'week1';
-  const weekRes = await sendContentEditorRequest(
+  return sendContentEditorRequest(
     '/api/content-editor/week',
     { courseId, weekKey, action: 'create', title: `Week: ${weekKey}` },
     ctx.fetchImpl,
   );
-  return weekRes.ok || weekRes.error?.includes('already exists') ? retry(ctx) : res;
+}
+
+// The week exists after the create call, either made now or already there.
+function isWeekReady(weekRes: EditorResponse): boolean {
+  return weekRes.ok || Boolean(weekRes.error?.includes('already exists'));
+}
+
+export const recoverMissingWeek: Recovery = async (ctx, res) => {
+  if (res.ok || ctx.toolName !== 'content_editor_topic' || !isMissingWeekError(res)) return res;
+  const weekRes = await createWeekFor(ctx);
+  return isWeekReady(weekRes) ? retry(ctx) : res;
 };
 
 // Recovery 3: creating a course that already exists -> switch to update.
 export const recoverCourseExists: Recovery = async (ctx, res) => {
-  if (ctx.toolName !== 'content_editor_course' || ctx.args.action !== 'create' || !alreadyExists(res)) return res;
+  if (!isCreateOf(ctx, 'content_editor_course') || !alreadyExists(res)) return res;
   ctx.args.action = 'update';
   return retry(ctx);
 };
 
 // Recovery 4: creating a topic that already exists -> give it a non-conflicting id suffix.
-export const recoverTopicExists: Recovery = async (ctx, res) => {
-  if (ctx.toolName !== 'content_editor_topic' || ctx.args.action !== 'create' || !alreadyExists(res)) return res;
+function topicOf(ctx: RecoveryContext): Record<string, unknown> | undefined {
   const topic = ctx.args.topic as Record<string, unknown> | undefined;
-  if (!topic || typeof topic.id !== 'string') return res;
+  return typeof topic?.id === 'string' ? topic : undefined;
+}
+
+export const recoverTopicExists: Recovery = async (ctx, res) => {
+  if (!isCreateOf(ctx, 'content_editor_topic') || !alreadyExists(res)) return res;
+  const topic = topicOf(ctx);
+  if (!topic) return res;
   topic.id = `${topic.id}-${Math.floor(10 + Math.random() * 90)}`;
   return retry(ctx);
 };

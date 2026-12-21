@@ -1,4 +1,5 @@
-import { useObject, useIsSelected, useCanvasStore, groupMembers, OVERLAY_LAYER, type SceneObject } from '@canvasStore';
+import { useObject, useIsSelected, useCanvasStore, groupMembers, OVERLAY_LAYER, pxToMm, type SceneObject } from '@canvasStore';
+import { startLineDraw } from '../interaction/drawTools';
 import { useObjectDrag } from '../interaction/useObjectDrag';
 import { SelectionBox } from './SelectionBox';
 import { PortDots } from '../connectors/PortDots';
@@ -7,7 +8,7 @@ import { useHoverIntent } from './useHoverIntent';
 import { unboundLinePad } from '../connectors/connectorGeometry';
 import { useBoundEdgeGeometry, placeholderWrapperStyle } from '../connectors/useBoundEdgeGeometry';
 import { useContextMenu } from '../contextMenu/contextMenuStore';
-import styles from './ObjectPlaceholder.module.css';
+import styles from './SelectionBox.module.css';
 import { ShapeView } from '../objectViews/ShapeView';
 import { StateNodeView } from '../objectViews/StateNodeView';
 import { ConnectorView } from '../connectors/ConnectorView';
@@ -43,12 +44,28 @@ interface CanvasObjectFrameProps {
   pageId: string;
 }
 
-/** Shift or Ctrl click: add the object's group to the selection, or take it out when all of it is already selected. */
+// Shift or Ctrl click: add the object's group to the selection, or take it out when all of it is already selected.
 function toggleGroupSelection(objectId: string): void {
   const s = useCanvasStore.getState();
   const members = groupMembers(objectId);
   const allSelected = members.every((id) => s.selectedIds.includes(id));
   s.select(allSelected ? s.selectedIds.filter((id) => !members.includes(id)) : [...new Set([...s.selectedIds, ...members])]);
+}
+
+// True for the text fields an object view shows while it is being edited.
+// With the Line tool, a press on an object starts a line there (bound to it when it is a shape) instead of dragging it.
+function startLineOnObject(pageId: string, e: React.PointerEvent): boolean {
+  const pageEl = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-page-id]');
+  if (!pageEl) return false;
+  e.stopPropagation();
+  const rect = pageEl.getBoundingClientRect();
+  const { zoom } = useCanvasStore.getState().viewport;
+  startLineDraw(pageId, pxToMm(e.clientX - rect.left, zoom), pxToMm(e.clientY - rect.top, zoom), pageEl, zoom);
+  return true;
+}
+
+function isEditableTarget(target: EventTarget): boolean {
+  return target instanceof Element && target.closest('textarea, input, [contenteditable="true"]') !== null;
 }
 
 export function CanvasObjectFrame({ objectId, pageId }: CanvasObjectFrameProps) {
@@ -65,31 +82,28 @@ export function CanvasObjectFrame({ objectId, pageId }: CanvasObjectFrameProps) 
   const pad = unboundLinePad(obj);
   const box = boundEdgeBox ?? { minX: obj.x - pad.x, minY: obj.y - pad.y, boxW: obj.w + 2 * pad.x, boxH: obj.h + 2 * pad.y };
 
+  // Alt-drag from inside a shape starts an arrow there; Shift, Ctrl or Cmd toggles the group in a multi-selection.
+  const pressWithModifier = (e: React.PointerEvent): boolean => {
+    if (useCanvasStore.getState().activeTool === 'line') return startLineOnObject(pageId, e);
+    if (e.altKey && canConnect && startInteriorArrow(objectId, pageId, e)) return true;
+    if (!(e.shiftKey || e.ctrlKey || e.metaKey)) return false;
+    toggleGroupSelection(objectId);
+    return true;
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
+    // A press inside a text field being edited is a text selection, not an object drag or a marquee.
+    if (isEditableTarget(e.target)) {
+      e.stopPropagation();
+      return;
+    }
     const s = useCanvasStore.getState();
     s.setCurrentPageId(pageId);
-    const isMultiKey = e.shiftKey || e.ctrlKey || e.metaKey;
     const isAlreadySelected = s.selectedIds.includes(objectId);
-
-    if (e.button !== 0) {
-      if (!isAlreadySelected) {
-        s.select(groupMembers(objectId));
-      }
-      return;
-    }
-
-    // Alt-drag from inside a shape starts an arrow there; Shift stays multi-select.
-    if (e.altKey && canConnect && startInteriorArrow(objectId, pageId, e)) return;
-
-    if (isMultiKey) {
-      toggleGroupSelection(objectId);
-      return;
-    }
-
-    if (!isAlreadySelected) {
-      s.select(groupMembers(objectId));
-    }
-    startDrag(e);
+    if (e.button === 0 && pressWithModifier(e)) return;
+    // Any other press selects the object's group, unless it is already in the selection; only the main button drags.
+    if (!isAlreadySelected) s.select(groupMembers(objectId));
+    if (e.button === 0) startDrag(e);
   };
 
   const onContextMenu = (e: React.MouseEvent) => {

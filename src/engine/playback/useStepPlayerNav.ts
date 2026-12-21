@@ -78,6 +78,7 @@ export function useStepPlayerNav<S>(steps: VizStep<S>[] = [], initialIndex = 0, 
   };
 
   const handleReset = () => {
+    stopAfterStep.current = false;
     setIsPlaying(false);
     setCurrentIndex(0);
   };

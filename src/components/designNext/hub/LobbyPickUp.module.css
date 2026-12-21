@@ -1,0 +1,61 @@
+.band {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+}
+
+.hero {
+  composes: hero from '../ui/heroCard.module.css';
+  flex: 1;
+  min-width: 0;
+}
+
+.counter {
+  composes: counter from '../ui/heroCard.module.css';
+}
+
+.counterValue {
+  composes: counterValue from '../ui/heroCard.module.css';
+}
+
+.counterOf {
+  composes: counterOf from '../ui/heroCard.module.css';
+}
+
+.rule {
+  composes: rule from '../ui/heroCard.module.css';
+}
+
+.body {
+  composes: body from '../ui/heroCard.module.css';
+}
+
+.title {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-ink);
+  font: var(--type-display-page-title);
+  letter-spacing: var(--tracking-display);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail {
+  margin: 0 0 var(--space-1);
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+.actions {
+  composes: actions from '../ui/heroCard.module.css';
+}
+
+.side {
+  composes: side from '../ui/heroCard.module.css';
+}
+
+@container (max-width: 720px) {
+  .band {
+    flex-direction: column;
+  }
+}

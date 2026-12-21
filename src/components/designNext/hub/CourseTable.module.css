@@ -1,0 +1,222 @@
+.card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: var(--space-1);
+  overflow: auto;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  container-type: inline-size;
+}
+
+.table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 64px 72px 220px 64px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 32px;
+  padding: 3px var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+}
+
+.head {
+  border-radius: 0;
+  border-bottom-color: var(--color-hairline);
+}
+
+.course {
+  cursor: pointer;
+  transition: background var(--motion-color);
+}
+
+.course:hover {
+  background: var(--state-hover);
+}
+
+.current {
+  border-color: var(--ac-18);
+  background: var(--ac-08);
+}
+
+.current:hover {
+  background: var(--ac-08);
+}
+
+.num {
+  justify-self: end;
+}
+
+.mono {
+  color: var(--color-ink-muted);
+  font: var(--type-mono-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.title,
+.description,
+.continueTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  font: var(--type-body-small-strong);
+  text-align: start;
+  cursor: pointer;
+}
+
+.title:focus-visible {
+  border-radius: var(--radius-xs);
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+.description {
+  color: var(--color-ink-subtle);
+  font: var(--type-ui-crumb);
+}
+
+.continue {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.continueLine {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+}
+
+.continueTitle {
+  flex: 1;
+  color: var(--color-ink-muted);
+  font: var(--type-ui-crumb);
+}
+
+.position {
+  flex: none;
+  color: var(--color-ink-tertiary);
+  font: var(--type-mono-micro);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+  opacity: 0.4;
+  transition: opacity var(--motion-color);
+}
+
+/* Row actions brighten when the row is pointed at, focused or highlighted. */
+.course:hover .actions,
+.course:focus-within .actions,
+.current .actions {
+  opacity: 1;
+}
+
+.confirm {
+  display: flex;
+  gap: var(--space-1);
+}
+
+.row:has(.confirm) .actions {
+  opacity: 1;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.dropRow {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding-inline: var(--space-3);
+  border: 1px dashed var(--color-hairline-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background var(--motion-color), border-color var(--motion-color);
+}
+
+.dropRow:hover {
+  background: var(--state-hover);
+}
+
+.dropRow:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+.dropOver {
+  border-color: var(--color-primary);
+  background: var(--ac-08);
+}
+
+.dropIcon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-ink-muted);
+}
+
+.dropLabel {
+  color: var(--color-ink-muted);
+  font: var(--type-body-small-strong);
+}
+
+.dropHint {
+  flex: 1;
+  color: var(--color-ink-tertiary);
+  font: var(--type-body-small);
+}
+
+/* Narrow tables (a small window, or the AI panel open) keep the name, the continue line and the actions; the counts
+   are in the course page. Below 960px the fixed columns would squeeze the course name to a few letters. */
+@container (max-width: 960px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) 160px auto;
+  }
+
+  .row > :nth-child(2),
+  .row > :nth-child(3),
+  .row > :nth-child(4) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .course,
+  .actions,
+  .dropRow {
+    transition: none;
+  }
+}

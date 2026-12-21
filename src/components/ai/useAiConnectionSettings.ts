@@ -1,4 +1,3 @@
-// src/components/ai/useAiConnectionSettings.ts
 /**
  * Provider/key/model connection state for AiSettingsModal: one unified provider
  * picker (OmniRoute is a selectable entry, not a separate mode), API key entry
@@ -10,13 +9,13 @@ import { DIRECT_PROVIDERS, DirectProvider } from '@ai/providers/directProviderCa
 import { listOmniRouteModels, fetchOmniRouteModels } from '@ai/providers/omniRouteProvider';
 import { detectProviderFromKey } from '@core/shared/aiProviders';
 import { STORAGE_KEYS, getProviderKeyStorageName } from '@core/shared/storageKeys';
-import { getStoredItem, setStoredItem, removeStoredItem } from '@ai/userConfigStorage';
+import { readPref, writePref, removePref } from '@core/shared/prefs';
 import {
   OMNIROUTE_BASE_URL, OMNIROUTE_KEY_STORAGE, CUSTOM_BASE_URL_STORAGE,
   DIRECT_MODEL_STORAGE, OMNIROUTE_MODEL_STORAGE, DEFAULT_OMNIROUTE_MODELS,
 } from '../../ai/chat/aiConnectionDefaults';
 
-/** Sends a one-message chat to the AI proxy; throws with the server's error when the key is rejected. */
+// Sends a one-message chat to the AI proxy; throws with the server's error when the key is rejected.
 async function probeDirectKey(provider: DirectProvider, apiKey: string, model: string): Promise<void> {
   const res = await fetch('/api/ai/chat', {
     method: 'POST',
@@ -47,25 +46,25 @@ export function useAiConnectionSettings() {
   } = useAiSettings('gemini');
 
   const [isOmniRoute, setIsOmniRoute] = useState<boolean>(
-    () => getStoredItem('complexity_ai_selected_is_omniroute') === 'true'
+    () => readPref('complexity_ai_selected_is_omniroute') === 'true'
   );
   const selectedProvider: SelectedProvider = isOmniRoute ? 'omniroute' : directProvider;
   const setSelectedProvider = (p: SelectedProvider) => {
     if (p === 'omniroute') {
       setIsOmniRoute(true);
-      setStoredItem('complexity_ai_selected_is_omniroute', 'true');
+      writePref('complexity_ai_selected_is_omniroute', 'true');
     } else {
       setIsOmniRoute(false);
-      setStoredItem('complexity_ai_selected_is_omniroute', 'false');
+      writePref('complexity_ai_selected_is_omniroute', 'false');
       setDirectProviderRaw(p);
     }
   };
 
-  const [omniRouteKey, setOmniRouteKeyState] = useState<string | null>(() => getStoredItem(OMNIROUTE_KEY_STORAGE));
+  const [omniRouteKey, setOmniRouteKeyState] = useState<string | null>(() => readPref(OMNIROUTE_KEY_STORAGE));
   const [omniRouteModels, setOmniRouteModels] = useState<string[]>(DEFAULT_OMNIROUTE_MODELS);
-  const [customBaseUrl, setCustomBaseUrlState] = useState<string>(() => getStoredItem(CUSTOM_BASE_URL_STORAGE) || 'http://127.0.0.1:20128/v1');
+  const [customBaseUrl, setCustomBaseUrlState] = useState<string>(() => readPref(CUSTOM_BASE_URL_STORAGE) || 'http://127.0.0.1:20128/v1');
   const setCustomBaseUrl = (url: string) => {
-    setStoredItem(CUSTOM_BASE_URL_STORAGE, url);
+    writePref(CUSTOM_BASE_URL_STORAGE, url);
     setCustomBaseUrlState(url);
   };
   const [keyInput, setKeyInput] = useState('');
@@ -74,18 +73,18 @@ export function useAiConnectionSettings() {
 
   const activeProviderConfig = DIRECT_PROVIDERS.find((p) => p.id === directProvider) || DIRECT_PROVIDERS[0];
   const [directModel, setDirectModelState] = useState<string>(
-    () => getStoredItem(DIRECT_MODEL_STORAGE) || activeProviderConfig.models[0]?.id || 'gemini-1.5-pro'
+    () => readPref(DIRECT_MODEL_STORAGE) || activeProviderConfig.models[0]?.id || 'gemini-1.5-pro'
   );
   const [omniRouteModel, setOmniRouteModelState] = useState<string>(
-    () => getStoredItem(OMNIROUTE_MODEL_STORAGE) || DEFAULT_OMNIROUTE_MODELS[0]
+    () => readPref(OMNIROUTE_MODEL_STORAGE) || DEFAULT_OMNIROUTE_MODELS[0]
   );
 
   const setDirectModel = (model: string) => {
-    setStoredItem(DIRECT_MODEL_STORAGE, model);
+    writePref(DIRECT_MODEL_STORAGE, model);
     setDirectModelState(model);
   };
   const setOmniRouteModel = (model: string) => {
-    setStoredItem(OMNIROUTE_MODEL_STORAGE, model);
+    writePref(OMNIROUTE_MODEL_STORAGE, model);
     setOmniRouteModelState(model);
   };
 
@@ -123,7 +122,7 @@ export function useAiConnectionSettings() {
 
   const clearOmniRouteKey = () => {
     setOmniRouteKeyState(null);
-    removeStoredItem(OMNIROUTE_KEY_STORAGE);
+    removePref(OMNIROUTE_KEY_STORAGE);
   };
   const clearActiveKey = () => {
     if (isOmniRoute) {
@@ -141,7 +140,7 @@ export function useAiConnectionSettings() {
     setOmniRouteModels(models);
     setOmniRouteKeyState(testKey);
     setOmniRouteModel(models[0]);
-    setStoredItem(OMNIROUTE_KEY_STORAGE, testKey);
+    writePref(OMNIROUTE_KEY_STORAGE, testKey);
   };
 
   const saveDirectKey = async (testKey: string) => {
@@ -150,9 +149,9 @@ export function useAiConnectionSettings() {
     const targetConfig = DIRECT_PROVIDERS.find((p) => p.id === targetProvider) || activeProviderConfig;
     await probeDirectKey(targetProvider, testKey, targetConfig.models[0]?.id || directModel);
 
-    setStoredItem(STORAGE_KEYS.aiDirectProvider, targetProvider);
-    setStoredItem(getProviderKeyStorageName(targetProvider), testKey);
-    setStoredItem(`complexity_ai_${targetProvider}_key`, testKey);
+    writePref(STORAGE_KEYS.aiDirectProvider, targetProvider);
+    writePref(getProviderKeyStorageName(targetProvider), testKey);
+    writePref(`complexity_ai_${targetProvider}_key`, testKey);
     if (detectedProvider && detectedProvider !== directProvider) {
       setDirectProviderRaw(detectedProvider);
     }

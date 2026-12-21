@@ -1,0 +1,43 @@
+/* A bordered gallery option. Visual only: the name is an aria-label and a title. */
+
+.tile {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
+  font: inherit;
+  color: var(--color-ink);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-hairline);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.tile:hover {
+  outline: 1px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.formula {
+  display: inline-block;
+  font-size: 15px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+/* Dotted placeholder square. Sized in em so it scales with the formula around it. */
+.formula :global(.eq-slot) {
+  display: inline-block;
+  box-sizing: border-box;
+  width: 0.8em;
+  height: 0.8em;
+  border: 1px dotted currentColor;
+  background: transparent;
+  vertical-align: -0.1em;
+}

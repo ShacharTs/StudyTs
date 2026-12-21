@@ -1,5 +1,5 @@
 import type { Point } from '../../geometry/geometryPrimitives';
-import type { VisualElementSpec } from '../../types/visualSpec';
+import type { DraftElement } from '../../types/visualSpec';
 import { pathBounds, round, type GeometryBox } from '../builderGeometry';
 import { shapeStyle } from '../shapeCatalog';
 import { packFrame } from './packPlacement';
@@ -17,7 +17,7 @@ export interface PackDrawing {
   strokeWidth?: number;
 }
 
-export function boxDrawing(box: GeometryBox): PackDrawing {
+function boxDrawing(box: GeometryBox): PackDrawing {
   return { size: { w: box.w, h: box.h }, scale: 1, centre: { x: box.x + box.w / 2, y: box.y + box.h / 2 }, strokeScale: 1 };
 }
 
@@ -98,7 +98,7 @@ function lineElement(attrs: Attrs, drawing: PackDrawing): string {
   return `M ${from} L ${to}`;
 }
 
-type Drawn = Pick<VisualElementSpec, 'kind' | 'attrs'>;
+type Drawn = Pick<DraftElement, 'kind' | 'attrs'>;
 type Draw = (attrs: Attrs, drawing: PackDrawing) => Drawn;
 
 const atX = (value: number, drawing: PackDrawing): number => round(mapValue(value, 'x', false, drawing));
@@ -190,14 +190,14 @@ function primitives(nodes: SvgNode[]): SvgNode[] {
 }
 
 // Elements come back with empty ids; the caller names them so ids stay unique inside the spec.
-export function svgToElements(nodes: SvgNode[], drawing: PackDrawing, colorToken: string, look?: PackObjectStyle): VisualElementSpec[] {
+export function svgToElements(nodes: SvgNode[], drawing: PackDrawing, colorToken: string, look?: PackObjectStyle): DraftElement[] {
   const tokens = sizeTokens(drawing.size);
   return primitives(nodes).flatMap((node) => {
     const draw = DRAWERS[node.tag];
     if (!draw) return [];
     const attrs = resolveAttrs(node, tokens);
     const drawn = draw(attrs, drawing);
-    const element: VisualElementSpec = { id: '', ...drawn, style: styleFor(node, drawn, attrs, { colorToken, look, strokeScale: drawing.strokeScale, strokeWidth: drawing.strokeWidth }) };
+    const element: DraftElement = { id: '', ...drawn, style: styleFor(node, drawn, attrs, { colorToken, look, strokeScale: drawing.strokeScale, strokeWidth: drawing.strokeWidth }) };
     return [drawn.kind === 'path' ? { ...element, builder: { box: pathBounds(String(drawn.attrs.d)) } } : element];
   });
 }

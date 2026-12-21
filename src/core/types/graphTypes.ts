@@ -40,21 +40,21 @@ export interface GraphNodeVisualState {
 
 export interface GraphNode extends GraphNodeIdentity, GraphNodeGeometry, GraphNodeVisualState {}
 
-export interface GraphEdgeIdentity {
+interface GraphEdgeIdentity {
   id: string;
   from: string;
   to: string;
   label?: string;
 }
 
-export interface GraphEdgeGeometry {
+interface GraphEdgeGeometry {
   bend?: number;
   directed?: boolean;
   labelPosition?: 'start' | 'middle' | 'end' | string;
   labelOffset?: 'above' | 'below' | 'left' | 'right' | string;
 }
 
-export interface GraphEdgeVisualState {
+interface GraphEdgeVisualState {
   color?: string;
   dashed?: boolean;
   faded?: boolean;
@@ -69,7 +69,7 @@ export interface GraphEdgeVisualState {
 
 export interface GraphEdge extends GraphEdgeIdentity, GraphEdgeGeometry, GraphEdgeVisualState {}
 
-export interface GraphCallout {
+interface GraphCallout {
   id?: string;
   anchorId?: string;
   x?: number;
@@ -100,35 +100,4 @@ export interface GraphState {
 export interface GraphExecutionState {
   graph?: GraphState;
 }
-
-export type NodeRole =
-  | 'idle'
-  | 'source'
-  | 'target'
-  | 'unvisited'
-  | 'visited'
-  | 'current'
-  | 'frontier'
-  | 'settled'
-  | 'processed'
-  | 'rejected'
-  | 'classA'
-  | 'classB'
-  | 'gadget'
-  | 'clause'
-  | 'variable'
-  | (string & Record<never, never>);
-
-export type EdgeRole =
-  | 'idle'
-  | 'active'
-  | 'tree'
-  | 'back'
-  | 'forward'
-  | 'cross'
-  | 'rejected'
-  | 'dim'
-  | 'gadget'
-  | 'solution'
-  | (string & Record<never, never>);
 

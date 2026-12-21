@@ -1,11 +1,10 @@
 .controlRail {
-  zoom: var(--ui-scale, 1);
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 10px 16px;
-  border-top: 1px solid var(--rail-line);
-  background: var(--rail-bg);
+  border-top: 1px solid var(--color-hairline);
+  background: var(--color-surface-1);
   flex-shrink: 0;
   direction: ltr;
 }
@@ -36,7 +35,7 @@
   width: 20px;
   height: 3px;
   border-radius: 2px;
-  background: var(--rail-track);
+  background: var(--color-hairline-strong);
   transition: background 0.2s ease;
 }
 
@@ -65,7 +64,7 @@
   height: 30px;
   border-radius: 8px;
   background: transparent;
-  border: 1px solid var(--rail-hairline);
+  border: 1px solid var(--color-hairline);
   color: var(--color-ink-subtle);
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
@@ -124,7 +123,7 @@
   padding: 0 10px;
   border-radius: 8px;
   background: transparent;
-  border: 1px solid var(--rail-hairline);
+  border: 1px solid var(--color-hairline);
   color: var(--color-ink-subtle);
   cursor: pointer;
   font-size: var(--fs-xs);

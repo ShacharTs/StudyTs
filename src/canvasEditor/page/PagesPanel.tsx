@@ -1,10 +1,14 @@
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
 import { useCanvasStore, addPage, removePage, movePage, pageSizeMm, PX_PER_MM } from '@canvasStore';
 import { centerPage } from '../viewport/pageViewport';
 import styles from './PagesPanel.module.css';
 import { CanvasPageView } from './CanvasPageView';
 import { PagePreviewProvider } from '@canvasEditor/page/pagePreviewContext';
+import { IconButton } from '../../components/designNext/ui/IconButton';
+import { useTranslation } from '@i18n';
 
-const THUMB_W = 140;
+// Figma B Pages tab: a 100px wide page thumbnail with its number on the left.
+const THUMB_W = 100;
 
 interface PageThumbnailProps {
   pageId: string;
@@ -41,68 +45,44 @@ export function PageThumbnail({ pageId, index }: PageThumbnailProps) {
   );
 }
 
+function moveTo(pageId: string, index: number): void {
+  movePage(pageId, index);
+  centerPage(useCanvasStore.getState().doc.pages, index);
+}
+
+// A new page becomes the current page and scrolls into view, so adding one never looks like a no-op.
+function addAndShow(afterIndex: number): void {
+  const page = addPage(afterIndex);
+  const state = useCanvasStore.getState();
+  state.setCurrentPageId(page.id);
+  centerPage(state.doc.pages, state.doc.pages.findIndex((p) => p.id === page.id));
+}
+
 export function PagesPanel() {
   const pages = useCanvasStore((state) => state.doc.pages);
+  const currentPageId = useCanvasStore((state) => state.currentPageId);
+  const { val } = useTranslation();
 
   return (
     <div className={styles.panel}>
       {pages.map((page, i) => (
-        <div
-          key={page.id}
-          className={`${styles.pageRow} ${styles.pageRowStack}`}
-        >
+        <div key={page.id} className={`${styles.pageRow} ${currentPageId === page.id ? styles.pageRowActive : ''}`}>
+          <span className={styles.pageNumber}>{i + 1}</span>
           <PageThumbnail pageId={page.id} index={i} />
-          <div className={styles.pageRow}>
-            <span>{i + 1}</span>
-            <button
-              type="button"
-              data-testid={`page-move-up-${i}`}
-              className={styles.iconBtn}
-              title="Move page up"
-              disabled={i === 0}
-              onClick={() => {
-                movePage(page.id, i - 1);
-                centerPage(useCanvasStore.getState().doc.pages, i - 1);
-              }}
-            >
-              ▲
-            </button>
-            <button
-              type="button"
-              data-testid={`page-move-down-${i}`}
-              className={styles.iconBtn}
-              title="Move page down"
-              disabled={i === pages.length - 1}
-              onClick={() => {
-                movePage(page.id, i + 1);
-                centerPage(useCanvasStore.getState().doc.pages, i + 1);
-              }}
-            >
-              ▼
-            </button>
-            <button
-              type="button"
-              data-testid={`page-insert-${i}`}
-              className={styles.iconBtn}
-              title="Insert a new page after this one"
-              onClick={() => addPage(i)}
-            >
-              ＋
-            </button>
-            <button
-              type="button"
+          {/* Page actions show on hover or keyboard focus, so the list reads like the Figma Pages tab. */}
+          <div className={styles.actions}>
+            <IconButton icon={ArrowUp} data-testid={`page-move-up-${i}`} label={val({ key: 'canvasBlocks.pages.moveUp' })} disabled={i === 0} onClick={() => moveTo(page.id, i - 1)} />
+            <IconButton icon={ArrowDown} data-testid={`page-move-down-${i}`} label={val({ key: 'canvasBlocks.pages.moveDown' })} disabled={i === pages.length - 1} onClick={() => moveTo(page.id, i + 1)} />
+            <IconButton icon={Plus} data-testid={`page-insert-${i}`} label={val({ key: 'canvasBlocks.pages.insertAfter' })} onClick={() => addAndShow(i)} />
+            <IconButton
+              icon={Trash2}
               data-testid={`page-delete-${i}`}
-              className={styles.iconBtn}
-              title="Delete this page"
+              label={val({ key: 'canvasBlocks.pages.delete' })}
               disabled={pages.length <= 1}
               onClick={() => {
-                if (window.confirm(`Delete page ${i + 1}? This can't be undone.`)) {
-                  removePage(page.id);
-                }
+                if (window.confirm(val({ key: 'canvasBlocks.pages.confirmDelete' }).replace('{n}', String(i + 1)))) removePage(page.id);
               }}
-            >
-              ✕
-            </button>
+            />
           </div>
         </div>
       ))}
@@ -110,10 +90,11 @@ export function PagesPanel() {
         type="button"
         data-testid="pages-panel-add"
         className={styles.addPageBtn}
-        title="Add a new page"
-        onClick={() => addPage(pages.length - 1)}
+        title={val({ key: 'canvasBlocks.pages.add' })}
+        onClick={() => addAndShow(pages.length - 1)}
       >
-        + Add page
+        <Plus size={14} aria-hidden="true" />
+        {val({ key: 'canvasBlocks.pages.addLabel' })}
       </button>
     </div>
   );

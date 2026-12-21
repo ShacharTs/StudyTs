@@ -23,3 +23,12 @@ export function themedFill(value: string | undefined): string {
 export function toColorInputValue(value: string | undefined): string {
   return value && /^#[0-9a-f]{6}$/i.test(value) ? value : '#000000';
 }
+
+const RGB_PATTERN = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i;
+
+/** "rgb(r, g, b)" / "rgba(...)" as the browser computes a colour, to #rrggbb (alpha dropped); null otherwise. */
+export function computedColorToHex(computed: string): string | null {
+  const m = RGB_PATTERN.exec(computed.trim());
+  if (!m) return null;
+  return `#${m.slice(1, 4).map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}`;
+}

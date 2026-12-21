@@ -29,7 +29,8 @@ jobs:
           cache: npm
       # postinstall runs prisma generate, which fetches this runner's native engine.
       - run: npm ci
-      # dist/ and dist-server/ are prebuilt and committed in the public repo, so there is no build step here.
+      # dist/ and dist-server/ are gitignored, so build them before packaging.
+      - run: npm run build
       - run: npx electron-builder ${{ matrix.flags }} --publish always
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -11,18 +11,50 @@ interface OpenAiCompletion {
   usage?: { prompt_tokens?: number; completion_tokens?: number };
 }
 
+function toolCallsOf(message: { tool_calls?: AiToolCall[] } | undefined): AiToolCall[] | undefined {
+  const calls = message?.tool_calls;
+  return Array.isArray(calls) && calls.length > 0 ? calls : undefined;
+}
+
+function messageOf(data: OpenAiCompletion | undefined) {
+  return data?.choices?.[0]?.message;
+}
+
+function textOf(message: { content?: unknown } | undefined): string {
+  return (message?.content ?? '') as string;
+}
+
+function tokenCount(value: number | undefined): number {
+  return value ?? 0;
+}
+
+function usageOf(data: OpenAiCompletion | undefined): AiResponse['usage'] {
+  const usage = data?.usage;
+  return { inputTokens: tokenCount(usage?.prompt_tokens), outputTokens: tokenCount(usage?.completion_tokens) };
+}
+
+function errorMessageOf(data: { error?: { message?: string }; message?: string } | undefined): string {
+  return data?.error?.message ?? data?.message ?? 'Unknown error';
+}
+
 function toAiResponse(data: OpenAiCompletion): AiResponse {
-  const choiceMessage = data?.choices?.[0]?.message;
-  const toolCalls = choiceMessage?.tool_calls;
+  const message = messageOf(data);
   return {
-    text: (choiceMessage?.content ?? '') as string,
-    toolCalls: Array.isArray(toolCalls) && toolCalls.length > 0 ? toolCalls : undefined,
-    rawMessage: choiceMessage,
-    usage: {
-      inputTokens: data?.usage?.prompt_tokens ?? 0,
-      outputTokens: data?.usage?.completion_tokens ?? 0,
-    },
+    text: textOf(message),
+    toolCalls: toolCallsOf(message),
+    rawMessage: message,
+    usage: usageOf(data),
   };
+}
+
+function requestBodyOf(model: string, input: string | AiMessage[], tools?: AiTool[]): Record<string, unknown> {
+  const messages: AiMessage[] = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
+  const requestBody: Record<string, unknown> = { model, messages };
+  if (tools && tools.length > 0) {
+    requestBody.tools = tools;
+    requestBody.temperature = 0.2;
+  }
+  return requestBody;
 }
 
 export async function sendOpenAICompatibleMessage(
@@ -33,25 +65,18 @@ export async function sendOpenAICompatibleMessage(
   tools?: AiTool[],
   fetchFn: typeof fetch = fetch
 ): Promise<AiResponse> {
-  const messages: AiMessage[] = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
-  const requestBody: Record<string, unknown> = { model, messages };
-  if (tools && tools.length > 0) {
-    requestBody.tools = tools;
-    requestBody.temperature = 0.2;
-  }
-
   const response = await fetchFn(chatEndpoint(baseUrl), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${apiKey}`,
     },
-    body: JSON.stringify(requestBody),
+    body: JSON.stringify(requestBodyOf(model, input, tools)),
   });
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new AiProviderError(response.status, data?.error?.message ?? data?.message ?? 'Unknown error');
+    throw new AiProviderError(response.status, errorMessageOf(data));
   }
   return toAiResponse(data);
 }

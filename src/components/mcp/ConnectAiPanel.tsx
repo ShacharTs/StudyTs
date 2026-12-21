@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
-import { Copy, Check, Plug, FolderOpen } from 'lucide-react';
+import { Copy, Check, FolderOpen } from 'lucide-react';
 import { MCP_TEXT } from '../../i18n/dictionary';
-import { useConnectAi, type ClaudeCodeConnection, type ConnectClient, type ConnectOutcome } from './useConnectAi';
+import { useConnectAi, type ClaudeCodeConnection, type ConnectInfo, type ConnectOutcome } from './useConnectAi';
+import { ManualSetupGuide } from './ManualSetupGuide';
+import { useCopy } from './useCopy';
+import { Banner, Button, Pill, type PillTone } from '../designNext/ui';
+import { SettingsGroup, SettingsRow } from '../settings/SettingsRow';
 import styles from './ConnectAiPanel.module.css';
 
 type Val = (input?: unknown) => string;
@@ -11,76 +15,64 @@ interface ConnectAiPanelProps {
 }
 
 const CLAUDE_CODE_ID = 'claude-code';
-const COPIED_RESET_MS = 2000;
-
-type CopyState = 'idle' | 'copied' | 'failed';
-
-function useCopy(text: string) {
-  const [state, setState] = useState<CopyState>('idle');
-  const copy = () => {
-    navigator.clipboard.writeText(text).then(
-      () => {
-        setState('copied');
-        setTimeout(() => setState('idle'), COPIED_RESET_MS);
-      },
-      () => setState('failed'),
-    );
-  };
-  return { state, copy };
-}
-
-interface CodeBoxProps {
-  label: string;
-  text: string;
-  val: Val;
-}
-
-const CodeBox: React.FC<CodeBoxProps> = ({ label, text, val }) => {
-  const { state, copy } = useCopy(text);
-  return (
-    <div className={styles.codeBox}>
-      <div className={styles.codeHead}>
-        <span className={styles.codeLabel}>{label}</span>
-        <button type="button" className="mcp-btn" onClick={copy}>
-          {state === 'copied' ? <Check size={12} /> : <Copy size={12} />} {val(state === 'copied' ? MCP_TEXT.connectCopied : MCP_TEXT.connectCopy)}
-        </button>
-      </div>
-      <pre className={styles.code} dir="ltr">{text}</pre>
-      {state === 'failed' && <div className={styles.error}>{val(MCP_TEXT.connectCopyFailed)}</div>}
-    </div>
-  );
-};
-
-function claudeChipText(status: ClaudeCodeConnection) {
+const CODEX_ID = 'codex';
+const CODEX_NAME = 'Codex';
+const ANTIGRAVITY_ID = 'antigravity';
+const ANTIGRAVITY_NAME = 'Antigravity';
+const GEMINI_ID = 'gemini';
+const GEMINI_NAME = 'Gemini CLI';
+const CLAUDE_DESKTOP_ID = 'claude-desktop';
+function chipText(status: ClaudeCodeConnection) {
   if (status.connected) return MCP_TEXT.claudeCodeConnected;
   if (status.cliMissing) return MCP_TEXT.claudeCodeMissing;
+  if (status.wrongData) return MCP_TEXT.clientWrongData;
   return status.stale ? MCP_TEXT.claudeCodeStale : MCP_TEXT.claudeCodeNotRegistered;
 }
 
-function claudeButtonText(busy: boolean, connected: boolean) {
+const needsFix = (status: ClaudeCodeConnection | null | undefined) => status?.stale === true || status?.wrongData === true;
+
+function chipTone(status: ClaudeCodeConnection): PillTone {
+  if (status.connected) return 'success';
+  return needsFix(status) ? 'warning' : 'neutral';
+}
+
+function claudeButtonText(busy: boolean, status: ClaudeCodeConnection | null) {
   if (busy) return MCP_TEXT.claudeCodeWorking;
-  return connected ? MCP_TEXT.claudeCodeDisconnect : MCP_TEXT.claudeCodeConnect;
+  if (needsFix(status)) return MCP_TEXT.clientFix;
+  return status?.connected ? MCP_TEXT.claudeCodeDisconnect : MCP_TEXT.claudeCodeConnect;
 }
 
-interface ClaudeCodeCardProps {
-  status: ClaudeCodeConnection | null;
-  busyId: string | null;
-  onToggle: () => void;
+// Says why a saved entry is not this app: the other program it starts, or the other data folder it opens.
+function mismatchHint(status: ClaudeCodeConnection | null | undefined, dataFolder: string | undefined, val: Val): string | undefined {
+  if (!needsFix(status)) return undefined;
+  if (status?.stale && status.program) return val(MCP_TEXT.clientStaleHint).replace('{program}', status.program);
+  if (!dataFolder) return undefined;
+  const opens = status?.dataFolder ?? val(MCP_TEXT.clientNoDataFolder);
+  return val(MCP_TEXT.clientMismatchHint).replace('{opens}', opens).replace('{expected}', dataFolder);
+}
+
+interface ClientRowProps {
+  title: string;
+  status: ClaudeCodeConnection | null | undefined;
+  dataFolder?: string;
+  // Claude Code always shows its chip, "Not registered" included; file-based clients only once an entry exists.
+  alwaysShowChip?: boolean;
   val: Val;
+  children: React.ReactNode;
 }
 
-// Claude Code is registered at user scope, so one entry serves every folder claude is started from.
-const ClaudeCodeCard: React.FC<ClaudeCodeCardProps> = ({ status, busyId, onToggle, val }) => (
-  <div className={styles.claudeCard}>
-    <span>{val(MCP_TEXT.claudeCodeGlobal)}</span>
-    {status && (
-      <span className={`${styles.chip} ${status.connected ? styles.chipOn : ''}`}>{val(claudeChipText(status))}</span>
-    )}
-    <button type="button" className="mcp-btn" disabled={busyId !== null || status?.cliMissing === true} onClick={onToggle}>
-      {val(claudeButtonText(busyId === CLAUDE_CODE_ID, status?.connected === true))}
-    </button>
-  </div>
-);
+const showChip = (status: ClaudeCodeConnection | null | undefined, always?: boolean): status is ClaudeCodeConnection =>
+  Boolean(status && (always || status.connected || needsFix(status)));
+
+const ClientRow: React.FC<ClientRowProps> = ({ title, status, dataFolder, alwaysShowChip, val, children }) => {
+  const hint = mismatchHint(status, dataFolder, val);
+  return (
+    <SettingsRow title={title} hint={hint && <span className={styles.path} dir="ltr">{hint}</span>}>
+      {showChip(status, alwaysShowChip) && <Pill tone={chipTone(status)} showDot>{val(chipText(status))}</Pill>}
+      {children}
+    </SettingsRow>
+  );
+};
 
 interface GenericActionsProps {
   genericJson: string;
@@ -99,45 +91,105 @@ const GenericActions: React.FC<GenericActionsProps> = ({ genericJson, val }) => 
   };
 
   return (
-    <>
-      <div className={styles.clientRow}>
-        {desktop && (
-          <button type="button" className="mcp-btn" onClick={() => void openFolder()}>
-            <FolderOpen size={12} /> {val(MCP_TEXT.openMcpFolder)}
-          </button>
-        )}
-        <button type="button" className="mcp-btn" onClick={standard.copy}>
-          {standard.state === 'copied' ? <Check size={12} /> : <Copy size={12} />}{' '}
-          {val(standard.state === 'copied' ? MCP_TEXT.connectCopied : MCP_TEXT.copyStandardConfig)}
-        </button>
-      </div>
-      {folderError && <div className={styles.error} dir="auto">{folderError}</div>}
-      {standard.state === 'failed' && <div className={styles.error}>{val(MCP_TEXT.connectCopyFailed)}</div>}
-    </>
+    <SettingsRow
+      title={val(MCP_TEXT.standardConfigTitle)}
+      hint={
+        <>
+          {val(MCP_TEXT.standardConfigHint)}
+          {folderError && <span className={styles.error} dir="auto">{folderError}</span>}
+          {standard.state === 'failed' && <span className={styles.error}>{val(MCP_TEXT.connectCopyFailed)}</span>}
+        </>
+      }
+    >
+      {desktop && (
+        <Button size="sm" variant="ghost" icon={FolderOpen} onClick={() => void openFolder()}>{val(MCP_TEXT.openMcpFolder)}</Button>
+      )}
+      <Button size="sm" icon={standard.state === 'copied' ? Check : Copy} onClick={standard.copy}>
+        {val(standard.state === 'copied' ? MCP_TEXT.connectCopied : MCP_TEXT.copyStandardConfig)}
+      </Button>
+    </SettingsRow>
   );
 };
 
-function confirmText(id: string | null, clients: ConnectClient[], claudeConnected: boolean, val: Val): string {
+function confirmText(id: string | null, claudeConnected: boolean, info: ConnectInfo, val: Val): string {
   if (id === CLAUDE_CODE_ID) return val(claudeConnected ? MCP_TEXT.claudeCodeRemoveConfirm : MCP_TEXT.connectEditsClaudeCode);
-  const client = clients.find((c) => c.id === id);
-  return client ? val(MCP_TEXT.connectEditsFile).replace('{path}', client.configPath) : '';
+  if (id === CLAUDE_DESKTOP_ID) return val(MCP_TEXT.connectEditsClaudeDesktop).replace('{path}', info.claudeDesktopConfigPath ?? '');
+  if (id === ANTIGRAVITY_ID) {
+    return val(MCP_TEXT.connectEditsJsonConfig)
+      .replace('{path}', info.antigravityConfigPath ?? '~/.gemini/config/mcp_config.json')
+      .replace('{name}', ANTIGRAVITY_NAME);
+  }
+  if (id === GEMINI_ID) {
+    return val(MCP_TEXT.connectEditsJsonConfig)
+      .replace('{path}', info.geminiCliConfigPath ?? '~/.gemini/settings.json')
+      .replace('{name}', GEMINI_NAME);
+  }
+  return id === CODEX_ID ? val(MCP_TEXT.connectEditsCodex) : '';
 }
 
-function outcomeText(outcome: ConnectOutcome, clients: ConnectClient[], val: Val): string {
+function outcomeText(outcome: ConnectOutcome, val: Val): string {
   if (!outcome.ok) return val(MCP_TEXT.connectFailed).replace('{reason}', outcome.reason);
   if (outcome.removed) return val(MCP_TEXT.claudeCodeRemoved);
-  const name = outcome.id === CLAUDE_CODE_ID ? 'Claude Code' : clients.find((c) => c.id === outcome.id)?.name;
+  const named: Record<string, string> = {
+    [CLAUDE_CODE_ID]: 'Claude Code',
+    [CODEX_ID]: CODEX_NAME,
+    [ANTIGRAVITY_ID]: ANTIGRAVITY_NAME,
+    [GEMINI_ID]: GEMINI_NAME,
+    [CLAUDE_DESKTOP_ID]: 'Claude Desktop',
+  };
+  const name = named[outcome.id];
   return name ? val(MCP_TEXT.connectDone).replace('{name}', name) : '';
 }
 
+interface ClientRowsProps {
+  info: ConnectInfo;
+  claudeCode: ClaudeCodeConnection | null;
+  clients: Record<string, ClaudeCodeConnection>;
+  busyId: string | null;
+  onPick: (id: string) => void;
+  val: Val;
+}
+
+const fileButtonLabel = (status: ClaudeCodeConnection | undefined, name: string, val: Val) =>
+  val(needsFix(status) ? MCP_TEXT.clientFix : MCP_TEXT.connectAddTo).replace('{name}', name);
+
+// The data folder this copy hands to AI apps, then one row per app with its status and a connect or fix button.
+const ClientRows: React.FC<ClientRowsProps> = ({ info, claudeCode, clients, busyId, onPick, val }) => (
+  <>
+    {info.dataFolder && (
+      <SettingsRow title={val(MCP_TEXT.connectDataFolder)} hint={<span className={styles.path} dir="ltr">{info.dataFolder}</span>}>{null}</SettingsRow>
+    )}
+    <ClientRow title={val(MCP_TEXT.claudeCodeGlobal)} status={claudeCode} dataFolder={info.dataFolder} alwaysShowChip val={val}>
+      <Button size="sm" disabled={busyId !== null || claudeCode?.cliMissing === true} onClick={() => onPick(CLAUDE_CODE_ID)}>
+        {val(claudeButtonText(busyId === CLAUDE_CODE_ID, claudeCode))}
+      </Button>
+    </ClientRow>
+    <ClientRow title={CODEX_NAME} status={clients[CODEX_ID]} dataFolder={info.dataFolder} val={val}>
+      <Button size="sm" disabled={busyId !== null} onClick={() => onPick(CODEX_ID)}>{fileButtonLabel(clients[CODEX_ID], CODEX_NAME, val)}</Button>
+    </ClientRow>
+    <ClientRow title={ANTIGRAVITY_NAME} status={clients[ANTIGRAVITY_ID]} dataFolder={info.dataFolder} val={val}>
+      <Button size="sm" disabled={busyId !== null} onClick={() => onPick(ANTIGRAVITY_ID)}>{fileButtonLabel(clients[ANTIGRAVITY_ID], ANTIGRAVITY_NAME, val)}</Button>
+    </ClientRow>
+    <ClientRow title={GEMINI_NAME} status={clients[GEMINI_ID]} dataFolder={info.dataFolder} val={val}>
+      <Button size="sm" disabled={busyId !== null} onClick={() => onPick(GEMINI_ID)}>{fileButtonLabel(clients[GEMINI_ID], GEMINI_NAME, val)}</Button>
+    </ClientRow>
+    {/* EXPERIMENTAL: written for Claude Desktop but never run against it; the title says so. */}
+    {info.claudeDesktopConfigPath && (
+      <ClientRow title={val(MCP_TEXT.claudeDesktopTitle)} status={clients[CLAUDE_DESKTOP_ID]} dataFolder={info.dataFolder} val={val}>
+        <Button size="sm" disabled={busyId !== null} onClick={() => onPick(CLAUDE_DESKTOP_ID)}>{fileButtonLabel(clients[CLAUDE_DESKTOP_ID], 'Claude Desktop', val)}</Button>
+      </ClientRow>
+    )}
+  </>
+);
+
 export const ConnectAiPanel: React.FC<ConnectAiPanelProps> = ({ val }) => {
-  const { info, outcome, busyId, claudeCode, connect, disconnect } = useConnectAi();
+  const { info, outcome, busyId, claudeCode, clients, connect, disconnect } = useConnectAi();
   const [confirming, setConfirming] = useState<string | null>(null);
 
   if (!info) return null;
 
   const claudeConnected = claudeCode?.connected === true;
-  const prompt = confirmText(confirming, info.jsonClients, claudeConnected, val);
+  const prompt = confirmText(confirming, claudeConnected, info, val);
 
   const runConfirmed = async () => {
     if (!confirming) return;
@@ -147,54 +199,28 @@ export const ConnectAiPanel: React.FC<ConnectAiPanelProps> = ({ val }) => {
   };
 
   return (
-    <div className={styles.panel}>
-      <div className={styles.title}><Plug size={14} /> {val(MCP_TEXT.connectTitle)}</div>
-      <div className={styles.desc}>{val(MCP_TEXT.connectDesc)}</div>
-
-      <ClaudeCodeCard status={claudeCode} busyId={busyId} onToggle={() => setConfirming(CLAUDE_CODE_ID)} val={val} />
-
-      <div className={styles.clientRow}>
-        {info.jsonClients.map((client) => (
-          <button
-            key={client.id}
-            type="button"
-            className="mcp-btn"
-            disabled={busyId !== null}
-            onClick={() => setConfirming(client.id)}
-          >
-            {val(MCP_TEXT.connectAddTo).replace('{name}', client.name)}
-          </button>
-        ))}
-      </div>
-
+    <>
       {prompt && (
-        <div className={styles.confirm} dir="auto">
-          <span>{prompt}</span>
-          <div className={styles.clientRow}>
-            <button type="button" className="mcp-btn" disabled={busyId !== null} onClick={() => void runConfirmed()}>
-              {val(MCP_TEXT.connectConfirm)}
-            </button>
-            <button type="button" className="mcp-btn" onClick={() => setConfirming(null)}>
-              {val(MCP_TEXT.connectCancel)}
-            </button>
-          </div>
-        </div>
+        <Banner
+          tone="warning"
+          actions={
+            <>
+              <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>{val(MCP_TEXT.connectCancel)}</Button>
+              <Button size="sm" variant="primary" disabled={busyId !== null} onClick={() => void runConfirmed()}>{val(MCP_TEXT.connectConfirm)}</Button>
+            </>
+          }
+        >
+          {prompt}
+        </Banner>
       )}
-
-      {outcome && (
-        <div className={outcome.ok ? styles.success : styles.error} dir="auto">{outcomeText(outcome, info.jsonClients, val)}</div>
-      )}
-
-      <GenericActions genericJson={info.genericJson} val={val} />
-
-      <details className={styles.manual}>
-        <summary>{val(MCP_TEXT.connectOther)}</summary>
-        <div className={styles.desc}>{val(MCP_TEXT.connectOtherDesc)}</div>
-        <CodeBox label={val(MCP_TEXT.connectStandardJson)} text={info.genericJson} val={val} />
-        <CodeBox label={val(MCP_TEXT.connectCodexToml)} text={info.codexToml} val={val} />
-        <CodeBox label={val(MCP_TEXT.connectCodexCommand)} text={info.codexCommand} val={val} />
-        <CodeBox label={val(MCP_TEXT.connectClaudeCodeCommand)} text={info.claudeCodeCommand} val={val} />
-      </details>
-    </div>
+      {outcome && <Banner tone={outcome.ok ? 'success' : 'danger'}>{outcomeText(outcome, val)}</Banner>}
+      {info.devCopy && <Banner tone="warning">{val(MCP_TEXT.connectDevCopy)}</Banner>}
+      <SettingsGroup title={val(MCP_TEXT.connectTitle)}>
+        <ClientRows info={info} claudeCode={claudeCode} clients={clients} busyId={busyId} onPick={setConfirming} val={val} />
+        <GenericActions genericJson={info.genericJson} val={val} />
+      </SettingsGroup>
+      <p className={styles.desc}>{val(MCP_TEXT.connectDesc)}</p>
+      <ManualSetupGuide info={info} val={val} />
+    </>
   );
 };

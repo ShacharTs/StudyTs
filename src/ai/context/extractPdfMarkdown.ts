@@ -4,6 +4,8 @@
  * Markdown-ish digest the AI can read. Embedded images are dropped.
  */
 
+import { loadPdfjs } from '@core/loadPdfjs';
+
 const MAX_PDF_BYTES = 25 * 1024 * 1024;
 const MAX_OUTPUT_CHARS = 60_000;
 
@@ -12,10 +14,7 @@ export async function extractPdfMarkdown(file: File): Promise<string> {
     throw new Error('PDF exceeds 25MB limit');
   }
 
-  // Lazy-load so pdfjs (~1MB) never lands in the main bundle
-  const pdfjs = await import('pdfjs-dist');
-  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+  const pdfjs = await loadPdfjs();
 
   const data = new Uint8Array(await file.arrayBuffer());
   const doc = await pdfjs.getDocument({ data }).promise;

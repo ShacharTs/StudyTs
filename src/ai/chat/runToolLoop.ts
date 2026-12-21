@@ -1,9 +1,17 @@
-// src/ai/chat/runToolLoop.ts
 /** The tool-calling loop of one chat turn. */
 import type { AiMessage, AiResponse, AiTool } from '@core/shared/aiTypes';
 import type { DisplayMessage } from './aiConnectionDefaults';
 import { runToolCallRound } from './runToolCallRound';
-import { onlyActingTools } from './onlyActingTools';
+
+// Tool names (built-in and MCP, matched on the part after the last "__") that only read data.
+const LOOKUP_TOOL = /(^|_)(describe|query|list|search|get|read|show)(_|$)/i;
+
+const baseName = (name: string | undefined): string => (name ?? '').split('__').pop() ?? '';
+
+/** The tools that can change something: everything except the lookup tools. Used to push a model out of a lookup-only loop. */
+export function onlyActingTools(tools: AiTool[]): AiTool[] {
+  return tools.filter((tool) => !LOOKUP_TOOL.test(baseName(tool.function?.name)));
+}
 
 // The turn has no step limit: the user's Stop button is the only way to end it early. A nudge every few rounds keeps a stuck model from silently spinning.
 const NUDGE_EVERY_ROUNDS = 6;
@@ -35,6 +43,7 @@ export interface ToolLoopInput {
   stopRef: React.RefObject<boolean>;
   /** Called after each round's tool results are appended, with the full message list so far. */
   onRound?: (messages: AiMessage[]) => void;
+  onAttachmentRead?: () => void;
 }
 
 export interface ToolLoopOutcome {
@@ -74,19 +83,26 @@ async function executeOneToolRound(
     sourceEditingEnabled: input.sourceEditingEnabled, sourceEditConfirmed: input.sourceEditConfirmed,
     setSourceEditConfirmed: input.setSourceEditConfirmed, setDisplayMessages,
     refreshRegistry: input.refreshRegistry, onContentChanged: input.onContentChanged, stopRef: input.stopRef,
+    onAttachmentRead: input.onAttachmentRead,
   });
   mergeRound(out, res);
   out.lookupOnlyStreak = res.calledWriteTool ? 0 : out.lookupOnlyStreak + 1;
   input.onRound?.(activeMessages);
 
   if (input.stopRef.current) return;
-  if (out.rounds % NUDGE_EVERY_ROUNDS === 0) activeMessages.push({ role: 'system', content: STUCK_NUDGE });
-  const lookupOnly = out.lookupOnlyStreak >= MAX_LOOKUP_ONLY_ROUNDS;
-  if (lookupOnly && out.lookupOnlyStreak === MAX_LOOKUP_ONLY_ROUNDS) activeMessages.push({ role: 'system', content: LOOKUP_ONLY_NUDGE });
+  const lookupOnly = addNudges(activeMessages, out);
   setStatus(setDisplayMessages, statusId, '__status__generating');
   out.response = await sendFn(activeMessages, lookupOnly ? onlyActingTools(tools) : tools);
   await retryIfSilentStop(input, out);
   if (out.response.text?.trim()) texts.push(out.response.text.trim());
+}
+
+// Adds the "you are stuck" and "only lookups so far" nudges when due. True once the model should only use acting tools.
+function addNudges(activeMessages: ToolLoopInput['activeMessages'], out: ToolLoopOutcome): boolean {
+  if (out.rounds % NUDGE_EVERY_ROUNDS === 0) activeMessages.push({ role: 'system', content: STUCK_NUDGE });
+  const lookupOnly = out.lookupOnlyStreak >= MAX_LOOKUP_ONLY_ROUNDS;
+  if (lookupOnly && out.lookupOnlyStreak === MAX_LOOKUP_ONLY_ROUNDS) activeMessages.push({ role: 'system', content: LOOKUP_ONLY_NUDGE });
+  return lookupOnly;
 }
 
 const isSilentStop = (out: ToolLoopOutcome) =>

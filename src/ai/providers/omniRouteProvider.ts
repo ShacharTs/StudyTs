@@ -1,4 +1,5 @@
 import { AiProviderError, type AiResponse, type AiMessage, type AiTool, type AiUsage } from '@core/shared/aiTypes';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 interface StreamingToolCall {
   id: string;
@@ -45,7 +46,7 @@ function extractThinkTags(text: string): { cleanText: string; thought: string } 
   return { cleanText, thought };
 }
 
-/** One SSE line -> its JSON event, or null for comments, other fields, [DONE] and malformed payloads. */
+// One SSE line -> its JSON event, or null for comments, other fields, [DONE] and malformed payloads.
 function parseSseLine(line: string): StreamEvent | null {
   const trimmed = line.trim();
   if (!trimmed.startsWith('data:')) return null;
@@ -58,20 +59,24 @@ function parseSseLine(line: string): StreamEvent | null {
   }
 }
 
-/** Tool calls arrive in fragments keyed by index: the first creates the call, later ones append. */
+// Tool calls arrive in fragments keyed by index: the first creates the call, later ones append.
 function mergeToolCallDelta(calls: Map<number, StreamingToolCall>, tc: ToolCallDelta): void {
   const idx = tc.index ?? 0;
   const existing = calls.get(idx);
   if (!existing) {
-    calls.set(idx, {
-      id: tc.id ?? `call_${idx}`,
-      type: 'function',
-      function: { name: tc.function?.name ?? '', arguments: tc.function?.arguments ?? '' },
-    });
+    calls.set(idx, newStreamingCall(tc, idx));
     return;
   }
   if (tc.function?.name) existing.function.name += tc.function.name;
   if (tc.function?.arguments) existing.function.arguments += tc.function.arguments;
+}
+
+function newStreamingCall(tc: ToolCallDelta, idx: number): StreamingToolCall {
+  return {
+    id: tc.id ?? `call_${idx}`,
+    type: 'function',
+    function: { name: tc.function?.name ?? '', arguments: tc.function?.arguments ?? '' },
+  };
 }
 
 function applyEvent(
@@ -81,29 +86,39 @@ function applyEvent(
   onThought?: (thought: string) => void
 ): void {
   const delta = event?.choices?.[0]?.delta;
-  if (delta?.reasoning_content) {
+  if (delta) applyDelta(state, delta, onChunk, onThought);
+  if (event?.usage) state.usage = streamUsage(event.usage);
+}
+
+type StreamDelta = NonNullable<NonNullable<StreamEvent['choices']>[number]['delta']>;
+
+function applyDelta(state: StreamState, delta: StreamDelta, onChunk: (text: string) => void, onThought?: (thought: string) => void): void {
+  if (delta.reasoning_content) {
     state.thought += delta.reasoning_content;
     onThought?.(delta.reasoning_content);
   }
-  if (delta?.content) {
+  if (delta.content) {
     state.text += delta.content;
     onChunk(delta.content);
   }
-  if (Array.isArray(delta?.tool_calls)) {
+  if (Array.isArray(delta.tool_calls)) {
     for (const tc of delta.tool_calls) mergeToolCallDelta(state.toolCalls, tc);
   }
-  if (event?.usage) {
-    state.usage = {
-      inputTokens: event.usage.prompt_tokens ?? 0,
-      outputTokens: event.usage.completion_tokens ?? 0,
-    };
-  }
+}
+
+function streamUsage(usage: { prompt_tokens?: number; completion_tokens?: number }): AiResponse['usage'] {
+  return { inputTokens: usage.prompt_tokens ?? 0, outputTokens: usage.completion_tokens ?? 0 };
+}
+
+// The model's own reasoning plus any <think> text found in the answer; nothing when both are empty.
+function joinThought(streamed: string, extracted: string | undefined): string | undefined {
+  return (streamed + (extracted ? `\n${extracted}` : '')).trim() || undefined;
 }
 
 function toResponse(state: StreamState): AiResponse {
   const toolCalls = [...state.toolCalls.entries()].sort(([a], [b]) => a - b).map(([, call]) => call);
   const extracted = extractThinkTags(state.text);
-  const fullThought = (state.thought + (extracted.thought ? `\n${extracted.thought}` : '')).trim() || undefined;
+  const fullThought = joinThought(state.thought, extracted.thought);
   const calls = toolCalls.length > 0 ? toolCalls : undefined;
   return {
     text: extracted.cleanText,
@@ -176,7 +191,7 @@ function buildRequestBody(model: string, input: string | AiMessage[], tools: AiT
   return body;
 }
 
-/** A silence timer: aborts the request when nothing arrives for OMNIROUTE_TIMEOUT_MS; `touch` restarts it, `stop` ends it. */
+// A silence timer: aborts the request when nothing arrives for OMNIROUTE_TIMEOUT_MS; `touch` restarts it, `stop` ends it.
 function createIdleTimeout(): { signal: AbortSignal; touch: () => void; stop: () => void } {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -214,22 +229,37 @@ interface OmniResponse {
   usage?: { prompt_tokens?: number; completion_tokens?: number };
 }
 
+// Token counts are optional in the router's reply; a missing one counts as zero.
+function usageOf(data: OmniResponse | undefined): AiResponse['usage'] {
+  const { prompt_tokens = 0, completion_tokens = 0 } = data?.usage ?? {};
+  return { inputTokens: prompt_tokens, outputTokens: completion_tokens };
+}
+
+function toolCallsOf(message: OmniMessage | undefined): AiResponse['toolCalls'] {
+  const calls = message?.tool_calls;
+  return Array.isArray(calls) && calls.length > 0 ? calls : undefined;
+}
+
+// Reasoning arrives either as a separate field or inside <think> tags in the text.
+function thoughtOf(message: OmniMessage | undefined, inlineThought: string | undefined): string | undefined {
+  return (message?.reasoning_content || inlineThought || '').trim() || undefined;
+}
+
 function toAiResponse(data: OmniResponse | undefined): AiResponse {
   const choiceMessage = data?.choices?.[0]?.message;
-  const toolCalls = choiceMessage?.tool_calls;
-  const rawText = choiceMessage?.content ?? '';
-  const extracted = extractThinkTags(rawText);
-  const thought = (choiceMessage?.reasoning_content || extracted.thought || '').trim() || undefined;
+  const extracted = extractThinkTags(choiceMessage?.content ?? '');
   return {
     text: extracted.cleanText,
-    toolCalls: Array.isArray(toolCalls) && toolCalls.length > 0 ? toolCalls : undefined,
-    thought,
+    toolCalls: toolCallsOf(choiceMessage),
+    thought: thoughtOf(choiceMessage, extracted.thought),
     rawMessage: choiceMessage as AiResponse['rawMessage'],
-    usage: {
-      inputTokens: data?.usage?.prompt_tokens ?? 0,
-      outputTokens: data?.usage?.completion_tokens ?? 0,
-    },
+    usage: usageOf(data),
   };
+}
+
+async function providerError(response: Response): Promise<AiProviderError> {
+  const data = await response.json().catch(() => ({}));
+  return new AiProviderError(response.status, data?.error?.message ?? 'Unknown error');
 }
 
 export async function sendOmniRouteMessage(
@@ -248,10 +278,7 @@ export async function sendOmniRouteMessage(
   idle.touch();
   try {
     const response = await postChatCompletion(`${baseUrl}/chat/completions`, bearerKey, body, combinedSignal);
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new AiProviderError(response.status, data?.error?.message ?? 'Unknown error');
-    }
+    if (!response.ok) throw await providerError(response);
     if (onChunk && response.body) return await readStreamedResponse(response.body, onChunk, onThought, idle.touch);
     return toAiResponse(await response.json().catch(() => ({})));
   } finally {
@@ -265,23 +292,22 @@ export interface ModelsResult {
   error?: string;
 }
 
+async function modelsError(response: Response): Promise<string> {
+  const body = await response.json().catch(() => ({}));
+  return body?.error ?? `HTTP ${response.status}`;
+}
+
 /** Lists the router's models and says why it could not (service down, auth, bad body) instead of hiding it. */
 export async function fetchOmniRouteModels(baseUrl: string, apiKey?: string, signal?: AbortSignal): Promise<ModelsResult> {
   try {
-    const headers: Record<string, string> = {};
-    if (apiKey) {
-      headers['Authorization'] = `Bearer ${apiKey}`;
-    }
+    const headers: Record<string, string> = apiKey ? { Authorization: `Bearer ${apiKey}` } : {};
     const response = await fetch(`${baseUrl}/models`, { headers, signal });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      return { models: [], error: body?.error ?? `HTTP ${response.status}` };
-    }
+    if (!response.ok) return { models: [], error: await modelsError(response) };
     const data = await response.json().catch(() => ({ data: [] }));
     return { models: (data?.data ?? []).map((m: { id: string }) => m.id) };
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') return { models: [] };
-    return { models: [], error: err instanceof Error ? err.message : String(err) };
+    return { models: [], error: errorMessage(err) };
   }
 }
 

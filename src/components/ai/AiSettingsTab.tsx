@@ -1,223 +1,157 @@
-// src/components/ai/AiSettingsTab.tsx
-import { useState } from 'react';
-import { CheckCircle2, XCircle, ChevronDown } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { useAiConnectionSettings, SelectedProvider } from './useAiConnectionSettings';
-import { DIRECT_PROVIDERS, type DirectProviderConfig } from '@ai/providers/directProviderCatalog';
+import { DIRECT_PROVIDERS } from '@ai/providers/directProviderCatalog';
+import { OMNIROUTE_MODEL_LABELS, OMNIROUTE_BASE_URL } from '../../ai/chat/aiConnectionDefaults';
 import { AI_TEXT } from '../../i18n/dictionary';
-import { OmniRouteSettingsPanel } from './OmniRouteSettingsPanel';
 import { useChatPreferences } from './useChatPreferences';
-import styles from './AiSettingsTab.module.css';
+import { Button, Pill, Select, TextField, Toggle } from '../designNext/ui';
+import { SettingsGroup, SettingsRow } from '../settings/SettingsRow';
+import rowStyles from '../settings/SettingsRow.module.css';
 
-interface AiAdvancedSectionProps {
-  val?: (input?: unknown) => string;
-  activeProviderConfig: DirectProviderConfig;
-  customBaseUrl: string;
-  setCustomBaseUrl: (v: string) => void;
-  sourceEditingEnabled?: boolean;
-  setSourceEditingEnabled?: (v: boolean) => void;
-}
+type Val = (input?: unknown) => string;
+type Conn = ReturnType<typeof useAiConnectionSettings>;
 
-export function AiAdvancedSection({
-  activeProviderConfig,
-  customBaseUrl,
-  setCustomBaseUrl,
-}: AiAdvancedSectionProps) {
-  const [open, setOpen] = useState(false);
+// Figma "Provider" card: provider and model. OmniRoute lists its routing strategies as models.
+function ProviderGroup({ val, conn }: { val: Val; conn: Conn }) {
+  const models = conn.isOmniRoute
+    ? conn.omniRouteModels.map((m) => ({ id: m, label: OMNIROUTE_MODEL_LABELS[m] || m }))
+    : conn.activeProviderConfig.models;
   return (
-    <div className="ai-settings-section">
-      <button
-        type="button"
-        className="ai-settings-section-label ai-advanced-toggle"
-        onClick={() => setOpen((v) => !v)}
+    <SettingsGroup title={val(AI_TEXT.providerGroup)}>
+      <SettingsRow title={val(AI_TEXT.providerGroup)} hint={val(AI_TEXT.providerHint)} htmlFor="ai-provider">
+        <span className={rowStyles.select}>
+          <Select id="ai-provider" value={conn.selectedProvider} onChange={(e) => conn.setSelectedProvider(e.target.value as SelectedProvider)}>
+            {DIRECT_PROVIDERS.map((p) => (
+              <option key={p.id} value={p.id}>{p.name}</option>
+            ))}
+            <option value="omniroute">OmniRoute</option>
+          </Select>
+        </span>
+      </SettingsRow>
+      <SettingsRow
+        title={val(conn.isOmniRoute ? AI_TEXT.omniRouteModelLabel : AI_TEXT.modelLabel)}
+        hint={val(AI_TEXT.modelHint)}
+        htmlFor="ai-model"
       >
-        Advanced
-        <ChevronDown size={14} className={`ai-advanced-chevron ${open ? 'open' : ''}`} />
-      </button>
-      {open && (
-        <>
-          {activeProviderConfig.supportsCustomUrl && (
-            <div className="ai-setting-group">
-              <label>API Base URL</label>
-              <input
-                type="text"
-                value={customBaseUrl}
-                onChange={(e) => setCustomBaseUrl(e.target.value)}
-                placeholder="http://127.0.0.1:20128/v1"
-                className="ai-model-select ai-monospace-input"
-                dir="ltr"
-              />
-            </div>
-          )}
-        </>
-      )}
-    </div>
+        <span className={rowStyles.select}>
+          <Select
+            id="ai-model"
+            value={conn.isOmniRoute ? conn.omniRouteModel : conn.directModel}
+            onChange={(e) => (conn.isOmniRoute ? conn.setOmniRouteModel : conn.setDirectModel)(e.target.value)}
+          >
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>{m.label}</option>
+            ))}
+          </Select>
+        </span>
+      </SettingsRow>
+    </SettingsGroup>
   );
 }
 
-interface DirectKeySectionProps {
-  val: (input?: unknown) => string;
-  activeProviderConfig: DirectProviderConfig;
-  isConnected: boolean;
-  clearActiveKey: () => void;
-  keyInput: string;
-  setKeyInput: (v: string) => void;
-  testState: 'idle' | 'testing' | 'failed';
-  testError: string | null;
-  onSaveAndTest: () => void;
-  onClearKeyInput: () => void;
+function ConnectionStatus({ val, conn, providerName }: { val: Val; conn: Conn; providerName: string }) {
+  if (conn.isConnected) return <Pill tone="success" showDot>{`${val(AI_TEXT.connected)} · ${providerName}`}</Pill>;
+  if (conn.testState === 'failed') return <Pill tone="danger" showDot>{val(AI_TEXT.connectionFailed)}</Pill>;
+  return <Pill tone="neutral" showDot>{val(AI_TEXT.notConnected)}</Pill>;
 }
 
-function DirectKeySection({
-  val,
-  activeProviderConfig,
-  isConnected,
-  clearActiveKey,
-  keyInput,
-  setKeyInput,
-  testState,
-  testError,
-  onSaveAndTest,
-  onClearKeyInput,
-}: DirectKeySectionProps) {
+// Figma "API key" card: the key, the connection state, and Save & test. A saved key shows Remove key instead.
+function keyCopy(val: Val, conn: Conn) {
+  if (conn.isOmniRoute) {
+    return { providerName: 'OmniRoute', keyTitle: val(AI_TEXT.omniRouteKeyLabel), notice: val(AI_TEXT.omniRouteKeyStorageNotice), placeholder: val(AI_TEXT.omniRouteKeyPlaceholder) };
+  }
+  const providerName = conn.activeProviderConfig.name;
+  return { providerName, keyTitle: `${providerName} ${val(AI_TEXT.keyLabel)}`, notice: val(AI_TEXT.keyStorageNotice), placeholder: conn.activeProviderConfig.placeholder };
+}
+
+// A saved key shows Remove key; otherwise the key field.
+function KeyControl({ val, conn, placeholder }: { val: Val; conn: Conn; placeholder: string }) {
+  if (conn.isConnected) return <Button size="sm" variant="ghost" onClick={conn.clearActiveKey}>{val(AI_TEXT.removeKey)}</Button>;
   return (
-    <div className="ai-settings-section">
-      <div className="ai-settings-section-label">
-        {`${activeProviderConfig.name} ${val(AI_TEXT.keyLabel)}`}
-      </div>
-      {isConnected ? (
-        <div className="ai-settings-connected-row">
-          <span className="ai-settings-connected-label">
-            <CheckCircle2 size={14} color="var(--accent-green)" />
-            {val(AI_TEXT.connected)} · {activeProviderConfig.name}
-          </span>
-          <button type="button" onClick={clearActiveKey} className="ai-settings-remove-btn">
-            {val(AI_TEXT.removeKey)}
-          </button>
-        </div>
-      ) : (
-        <>
-          <input
-            type="password"
-            value={keyInput}
-            onChange={(e) => setKeyInput(e.target.value)}
-            placeholder={activeProviderConfig.placeholder}
-            className="ai-model-select ai-monospace-input"
-            dir="ltr"
-          />
-          <div className="ai-settings-storage-notice" dir="auto">
-            {val(AI_TEXT.keyStorageNotice)}
-          </div>
-          <div className="ai-button-row">
-            <button
-              type="button"
-              className="ai-test-btn"
-              onClick={onSaveAndTest}
-              disabled={testState === 'testing' || !keyInput.trim()}
-            >
-              {testState === 'testing' ? val(AI_TEXT.testing) : val(AI_TEXT.testConnection)}
-            </button>
-            <button type="button" className="ai-clear-btn" onClick={onClearKeyInput}>
-              {val(AI_TEXT.clear)}
-            </button>
-          </div>
-          {testState === 'failed' && (
-            <div className="ai-settings-error">
-              <XCircle size={14} color="var(--accent-danger)" /> {val(AI_TEXT.connectionFailed)}
-              {testError && <span className="ai-settings-error-detail">{testError}</span>}
-            </div>
-          )}
-        </>
+    <span className={rowStyles.field}>
+      <TextField id="ai-key" type="password" font="mono" dir="ltr" value={conn.keyInput} placeholder={placeholder} onChange={(e) => conn.setKeyInput(e.target.value)} />
+    </span>
+  );
+}
+
+function KeyGroup({ val, conn }: { val: Val; conn: Conn }) {
+  const { providerName, keyTitle, notice, placeholder } = keyCopy(val, conn);
+  const failedHint = conn.testState === 'failed' ? conn.testError ?? undefined : undefined;
+  return (
+    <SettingsGroup title={val(AI_TEXT.keyGroup)}>
+      <SettingsRow title={keyTitle} hint={notice} htmlFor="ai-key">
+        <KeyControl val={val} conn={conn} placeholder={placeholder} />
+      </SettingsRow>
+      <SettingsRow title={val(AI_TEXT.connectionTitle)} hint={failedHint}>
+        <ConnectionStatus val={val} conn={conn} providerName={providerName} />
+      </SettingsRow>
+      {!conn.isConnected && (
+        <SettingsRow title={val(AI_TEXT.testTitle)} hint={val(AI_TEXT.testHint)}>
+          <Button size="sm" variant="ghost" onClick={() => conn.setKeyInput('')}>{val(AI_TEXT.clear)}</Button>
+          <Button size="sm" icon={RefreshCw} onClick={conn.handleSaveAndTest} disabled={conn.testState === 'testing' || !conn.keyInput.trim()}>
+            {conn.testState === 'testing' ? val(AI_TEXT.testing) : val(AI_TEXT.testConnection)}
+          </Button>
+        </SettingsRow>
       )}
-    </div>
+    </SettingsGroup>
+  );
+}
+
+interface AiAdvancedSectionProps {
+  val: Val;
+  conn: Pick<Conn, 'isOmniRoute' | 'activeProviderConfig' | 'customBaseUrl' | 'setCustomBaseUrl'>;
+}
+
+// Figma "Advanced" card: the base URL for providers that take one; OmniRoute shows its fixed endpoint.
+export function AiAdvancedSection({ val, conn }: AiAdvancedSectionProps) {
+  if (conn.isOmniRoute) {
+    return (
+      <SettingsGroup title={val(AI_TEXT.advancedGroup)}>
+        <SettingsRow title={val(AI_TEXT.endpointTitle)}>
+          <span className={rowStyles.value} dir="ltr">{OMNIROUTE_BASE_URL}</span>
+        </SettingsRow>
+      </SettingsGroup>
+    );
+  }
+  if (!conn.activeProviderConfig.supportsCustomUrl) return null;
+  return (
+    <SettingsGroup title={val(AI_TEXT.advancedGroup)}>
+      <SettingsRow title={val(AI_TEXT.baseUrlTitle)} hint={val(AI_TEXT.baseUrlHint)} htmlFor="ai-base-url">
+        <span className={rowStyles.field}>
+          <TextField
+            id="ai-base-url"
+            font="mono"
+            dir="ltr"
+            value={conn.customBaseUrl}
+            onChange={(e) => conn.setCustomBaseUrl(e.target.value)}
+            placeholder="http://127.0.0.1:20128/v1"
+          />
+        </span>
+      </SettingsRow>
+    </SettingsGroup>
   );
 }
 
 interface AiSettingsTabProps {
-  val: (input?: unknown) => string;
-  conn: ReturnType<typeof useAiConnectionSettings>;
+  val: Val;
+  conn: Conn;
   sourceEditingEnabled: boolean;
   setSourceEditingEnabled: (enabled: boolean) => void;
 }
 
-export function AiSettingsTab({
-  val,
-  conn,
-  sourceEditingEnabled,
-  setSourceEditingEnabled,
-}: AiSettingsTabProps) {
+// Figma 04 Settings · AI assistant: Provider, API key, Advanced and Chat cards.
+export function AiSettingsTab({ val, conn }: AiSettingsTabProps) {
   const prefs = useChatPreferences();
-
   return (
-    <div className={styles.root}>
-      <div className="settings-section-card">
-        <div className="settings-section-title">AI Provider & Routing</div>
-        <select
-          value={conn.selectedProvider}
-          onChange={(e) => conn.setSelectedProvider(e.target.value as SelectedProvider)}
-          className="ai-model-select"
-        >
-          {DIRECT_PROVIDERS.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-          <option value="omniroute">OmniRoute</option>
-        </select>
-      </div>
-
-      {conn.isOmniRoute ? (
-        <OmniRouteSettingsPanel val={val} conn={conn} />
-      ) : (
-        <>
-          <DirectKeySection
-            val={val}
-            activeProviderConfig={conn.activeProviderConfig}
-            isConnected={conn.isConnected}
-            clearActiveKey={conn.clearActiveKey}
-            keyInput={conn.keyInput}
-            setKeyInput={conn.setKeyInput}
-            testState={conn.testState}
-            testError={conn.testError}
-            onSaveAndTest={conn.handleSaveAndTest}
-            onClearKeyInput={() => conn.setKeyInput('')}
-          />
-
-          <div className="settings-section-card">
-            <div className="settings-section-title">Model Selection</div>
-            <select
-              value={conn.directModel}
-              onChange={(e) => conn.setDirectModel(e.target.value)}
-              className="ai-model-select"
-            >
-              {conn.activeProviderConfig.models.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </>
-      )}
-
-      <AiAdvancedSection
-        val={val}
-        activeProviderConfig={conn.activeProviderConfig}
-        customBaseUrl={conn.customBaseUrl}
-        setCustomBaseUrl={conn.setCustomBaseUrl}
-        sourceEditingEnabled={sourceEditingEnabled}
-        setSourceEditingEnabled={setSourceEditingEnabled}
-      />
-
-      <div className="settings-section-card">
-        <label className="ai-toggle-label">
-          <input
-            type="checkbox"
-            checked={prefs.autoScroll}
-            onChange={(e) => prefs.setAutoScroll(e.target.checked)}
-          />
-          <span>{val(AI_TEXT.scrollToBottom)} (Auto-scroll chat)</span>
-        </label>
-      </div>
-    </div>
+    <>
+      <ProviderGroup val={val} conn={conn} />
+      <KeyGroup val={val} conn={conn} />
+      <AiAdvancedSection val={val} conn={conn} />
+      <SettingsGroup title={val(AI_TEXT.chatGroup)}>
+        <SettingsRow title={val(AI_TEXT.scrollToBottom)} hint={val(AI_TEXT.autoScrollHint)}>
+          <Toggle on={prefs.autoScroll} onChange={prefs.setAutoScroll} label={val(AI_TEXT.scrollToBottom)} />
+        </SettingsRow>
+      </SettingsGroup>
+    </>
   );
 }

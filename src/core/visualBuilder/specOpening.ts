@@ -1,7 +1,9 @@
+import { isStepSpec } from '@core/validation/visualSpec/visualSpecKind';
 import type { VisualSpec } from '../types/visualSpec';
 import { CURRENT_SPEC_VERSION, MIGRATIONS, migrateSpec, type Migration } from './specMigrations';
 import { writePreMigrationBackup } from './preMigrationBackup';
 import { orphansOf } from './builderEdits';
+import { errorMessage } from '../shared/valueHelpers';
 
 export type SpecOpening =
   | { readOnly: false; spec: VisualSpec }
@@ -13,10 +15,9 @@ export interface SpecOpeningOptions {
   currentVersion?: number;
 }
 
-const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
-
 // Runs once per load, not per edit: an edit in the session must never drop an object the user can still see.
 function withoutOrphans(spec: VisualSpec): VisualSpec {
+  if (isStepSpec(spec)) return spec;
   const orphans = new Set(orphansOf(spec));
   if (orphans.size === 0) return spec;
   return { ...spec, elements: spec.elements.filter((el) => !orphans.has(el.id)) };

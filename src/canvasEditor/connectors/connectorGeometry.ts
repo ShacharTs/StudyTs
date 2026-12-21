@@ -1,5 +1,6 @@
 import type { SceneObject } from '@canvasStore';
 import { computeBoundEdgeBox, computeBoundEdgeEndpoints, isSelfLoop } from './connectorBinding';
+import { localToPage } from '../shapeEngine/objectOutline';
 import { themedColor } from '../objectViews/themeColors';
 import type { Point } from '@core/geometry/geometryPrimitives';
 
@@ -52,12 +53,12 @@ export type Routing = 'straight' | 'elbow' | 'curved';
 
 export const ROUTINGS: Routing[] = ['straight', 'elbow', 'curved'];
 
-/** How far a 'curved' edge bows when no explicit curvature is set, as a fraction of its length. */
+// How far a 'curved' edge bows when no explicit curvature is set, as a fraction of its length.
 const AUTO_CURVE_RATIO = 0.2;
 
 export const asRouting = (v: unknown): Routing => (ROUTINGS.includes(v as Routing) ? (v as Routing) : 'straight');
 
-/** Right-angle path with one jog halfway along the dominant axis, so the terminals meet the shapes head-on. */
+// Right-angle path with one jog halfway along the dominant axis, so the terminals meet the shapes head-on.
 function elbowPath(a: Point, b: Point): string {
   if (Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)) {
     const midX = (a.x + b.x) / 2;
@@ -161,8 +162,32 @@ export function resolveEndpoints(
   return { a: startAbs, b: endAbs };
 }
 
-/** Smallest height (mm) of an unbound line's box: a flat box has a zero-scale axis and draws nothing. */
-export const MIN_LINE_BOX_MM = 4;
+/** Page-space ends of a line or edge as the user sees them; an unbound line's rotation is included. */
+export function lineEndsOnPage(
+  obj: SceneObject,
+  sourceObj: SceneObject | undefined,
+  targetObj: SceneObject | undefined
+): { a: Point; b: Point } {
+  const isBound = Boolean(sourceObj || targetObj);
+  const { a, b } = resolveEndpoints(obj, isBound, sourceObj, targetObj);
+  if (isBound) return { a, b };
+  return { a: localToPage(obj, a), b: localToPage(obj, b) };
+}
+
+/** Box and flips of an unrotated free line from `a` to `b`; flipX/flipY keep which end is the start. */
+export function freeLineBox(a: Point, b: Point): { x: number; y: number; w: number; h: number; flipX: boolean; flipY: boolean } {
+  let w = Math.abs(b.x - a.x);
+  let h = Math.abs(b.y - a.y);
+  // Two ends on one spot leave no direction; a 1 mm box keeps the object drawable and selectable.
+  if (w < 1 && h < 1) {
+    w = 1;
+    h = 1;
+  }
+  return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w, h, flipX: b.x < a.x, flipY: b.y < a.y };
+}
+
+// Smallest height (mm) of an unbound line's box: a flat box has a zero-scale axis and draws nothing.
+const MIN_LINE_BOX_MM = 4;
 
 /** Padding that keeps a flat or vertical unbound line's box drawable; the line stays centred in it. */
 export function unboundLinePad(obj: SceneObject): { x: number; y: number } {
@@ -173,12 +198,29 @@ export function unboundLinePad(obj: SceneObject): { x: number; y: number } {
   };
 }
 
+/**
+ * Selection geometry of an unbound line: its padded box and its two real ends, in unrotated page mm
+ * (the object wrapper applies the rotation), so the handles sit on the drawn line, not across the box middle.
+ */
+export function freeLineSelection(obj: SceneObject): { minX: number; minY: number; boxW: number; boxH: number; startAbs: Point; endAbs: Point } {
+  const pad = unboundLinePad(obj);
+  const { a, b } = resolveEndpoints(obj, false, undefined, undefined);
+  return {
+    minX: obj.x - pad.x,
+    minY: obj.y - pad.y,
+    boxW: obj.w + 2 * pad.x,
+    boxH: obj.h + 2 * pad.y,
+    startAbs: { x: obj.x + a.x, y: obj.y + a.y },
+    endAbs: { x: obj.x + b.x, y: obj.y + b.y },
+  };
+}
+
 function unboundBox(obj: SceneObject) {
   const pad = unboundLinePad(obj);
   return { minX: -pad.x, minY: -pad.y, boxW: obj.w + 2 * pad.x, boxH: obj.h + 2 * pad.y };
 }
 
-/** Path data plus the point the label sits on, for the chosen routing. */
+// Path data plus the point the label sits on, for the chosen routing.
 function routedPath(a: Point, b: Point, curvature: number, routing: Routing): { d: string; mid: Point } {
   if (routing === 'elbow') return { d: elbowPath(a, b), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
   const bow = routing === 'curved' && !curvature ? Math.hypot(b.x - a.x, b.y - a.y) * AUTO_CURVE_RATIO : curvature;

@@ -32,5 +32,6 @@
       "@i18n/*": ["src/i18n/*"]
     }
   },
-  "include": ["src", "data", "server", "scripts", "prisma", "vite-plugins", "test"]
+  "include": ["src", "data", "server", "scripts", "prisma", "vite-plugins", "test"],
+  "exclude": ["_archive", "node_modules", "dist", "dist-server"]
 }

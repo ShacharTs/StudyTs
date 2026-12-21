@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ChevronRight, Database, Layout, FileCode, Wrench } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, Database, Layout, FileCode, Wrench } from 'lucide-react';
+import { useLanguage } from '@i18n';
 import type { DisplayMessage, ToolDetail } from '../../ai/chat/aiConnectionDefaults';
 import styles from './ToolCallCard.module.css';
 
@@ -113,6 +114,7 @@ function hasExecutionDetails(detail?: ToolDetail): boolean {
 
 export function ToolCallCard({ msg }: ToolCallCardProps) {
   const [open, setOpen] = useState(false);
+  const { isRtl } = useLanguage();
   const detail = msg.toolDetail;
   const isExpandable = hasExecutionDetails(detail);
 
@@ -130,13 +132,26 @@ export function ToolCallCard({ msg }: ToolCallCardProps) {
 
   return (
     <div className={`ai-message-item tool ${styles.card}`} dir="auto">
-      <div className={styles.header} onClick={() => setOpen((prev) => !prev)}>
+      <div
+        className={styles.header}
+        role="button"
+        tabIndex={0}
+        aria-expanded={open}
+        onClick={() => setOpen((prev) => !prev)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setOpen((prev) => !prev);
+          }
+        }}
+      >
         {toolIconFor(msg.toolCallName)}
         <span className={styles.summary} title={msg.content}>
           {short}
         </span>
         {detail.durationMs !== undefined && <span className={styles.duration}>{detail.durationMs}ms</span>}
-        <ChevronRight size={12} className={`${styles.chevron} ${open ? styles.open : ''}`} />
+        {/* Swap the glyph instead of rotating it: a closed chevron points toward the content's start, open points down. */}
+        {open ? <ChevronDown size={12} className={styles.chevron} aria-hidden="true" /> : isRtl ? <ChevronLeft size={12} className={styles.chevron} aria-hidden="true" /> : <ChevronRight size={12} className={styles.chevron} aria-hidden="true" />}
       </div>
       {open && <ExpandedBody detail={detail} />}
     </div>

@@ -1,4 +1,4 @@
-import type { VisualElementSpec, VisualSpec } from '../../types/visualSpec';
+import type { DraftElement, ClipVisualElementSpec as VisualElementSpec, ClipVisualSpec as VisualSpec } from '../../types/visualSpec';
 import type { GeometryBox } from '../builderGeometry';
 import { createLabel } from '../shapeCatalog';
 import type { PackObjectDef } from './stylePackFormat';
@@ -28,7 +28,7 @@ export function labelHostBox(box: GeometryBox, slot: string | undefined, lines =
 const isPlainLabel = (object: PackObjectDef): boolean => (object.lines ?? 1) === 1 && object.labelPrefix === undefined;
 
 // One label child per line; the first carries the object's prefix. A single plain label stays lazy (made by the first text edit).
-export function createLabelSlots(object: PackObjectDef, parentId: string, box: GeometryBox): VisualElementSpec[] {
+export function createLabelSlots(object: PackObjectDef, parentId: string, box: GeometryBox): DraftElement[] {
   if (isPlainLabel(object) || object.labelAt === 'none') return [];
   const lines = object.lines ?? 1;
   const host = labelHostBox(box, object.labelAt, lines);
@@ -44,14 +44,14 @@ function withPrefix(text: string, prefix: string | undefined): string {
 }
 
 // Line i goes to slot i; lines past the last slot stay joined in it so the cut is reported by cutLabelLineProblems, never silent.
-export function distributeLabelText(object: PackObjectDef, text: string, slotCount: number): string[] {
+function distributeLabelText(object: PackObjectDef, text: string, slotCount: number): string[] {
   const rows = text.split('\n');
   const head = rows.slice(0, slotCount - 1);
   const tail = rows.slice(slotCount - 1).join('\n');
   return [...head, tail].map((row, index) => (index === 0 ? withPrefix(row, object.labelPrefix) : row));
 }
 
-export function slotsOf(spec: VisualSpec, parentId: string): VisualElementSpec[] {
+function slotsOf(spec: VisualSpec, parentId: string): VisualElementSpec[] {
   return spec.elements.filter((el) => el.builder?.parent === parentId && el.kind === 'math');
 }
 

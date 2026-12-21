@@ -1,127 +1,223 @@
+/* Figma 04 Settings · Logs & diagnostics: tabs, toolbar, then a card with one row per log entry. */
 .container {
   display: flex;
   flex-direction: column;
+  gap: var(--space-4);
   height: 100%;
-  min-height: 380px;
-  background: var(--bg-primary);
-  color: var(--text-primary);
-  border-radius: 12px;
-  overflow: hidden;
-  border: 1px solid var(--border-color);
+  min-width: 0;
+  min-height: 0;
+  color: var(--color-ink);
+}
+
+.tabs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: -1px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--color-ink);
+}
+
+.tab[aria-selected='true'] {
+  border-bottom-color: var(--color-primary);
+  color: var(--color-ink);
+}
+
+.badge {
+  min-width: 18px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-full);
+  background: var(--warning-12);
+  color: var(--color-warning);
+  font: var(--type-mono-micro);
+  text-align: center;
 }
 
 .toolbar {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-color);
+  flex: none;
   flex-wrap: wrap;
-}
-
-.leftControls {
-  display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
-.tabBtn {
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--text-3);
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: all 0.15s ease;
+.run {
+  width: 200px;
 }
 
-.terminalIcon {
-  display: inline;
-  margin-inline-end: 4px;
+.search {
+  position: relative;
+  flex: 1;
+  min-width: 180px;
 }
 
-.runSelect {
-  width: auto;
+.search input {
+  padding-inline-start: 30px;
 }
 
-.tabBtn:hover {
-  background: var(--state-hover);
-  color: var(--text-primary);
+.searchIcon {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  color: var(--color-ink-tertiary);
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
-.activeTabBtn {
-  background: var(--color-surface-3);
-  color: var(--text-primary);
-  border-color: var(--color-hairline-strong);
+/* Auto-scroll / Auto refresh while on: accent outline like the Figma toggled buttons. */
+.on {
+  outline: 1px solid var(--color-primary);
+  color: var(--color-primary);
 }
 
-.rightControls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+.spinning svg {
+  animation: log-refresh-spin 1s linear infinite;
 }
 
-.searchInput {
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-color);
-  background: var(--color-surface-2);
-  color: var(--text-primary);
-  font-size: 12px;
-  outline: none;
-  min-width: 140px;
-}
-
-.searchInput:focus {
-  border-color: var(--accent);
-}
-
-.actionBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  font-size: 12px;
-  white-space: nowrap;
-  flex-shrink: 0;
-  background: var(--color-surface-2);
-  border: 1px solid var(--border-color);
-  color: var(--text-primary);
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.actionBtn:hover {
-  background: var(--color-surface-3);
-}
-
-.actionBtnActive {
-  background: var(--ac-18);
-  border-color: var(--accent);
-  color: var(--accent-bright);
+@keyframes log-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .logBox {
   flex: 1;
-  padding: 12px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.5;
-  overflow-y: auto;
-  overflow-x: auto;
-  background: var(--color-canvas);
-  color: var(--text-1);
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.list {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 96px 64px minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 6px var(--space-3);
+  font: var(--type-mono-meta);
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-hairline);
+}
+
+.rowError {
+  background: var(--danger-12);
+}
+
+.time {
+  color: var(--color-ink-tertiary);
+  white-space: nowrap;
+}
+
+.levelCell {
+  display: flex;
+}
+
+.level {
+  padding: 0 6px;
+  border: 1px solid currentColor;
+  border-radius: var(--radius-full);
+  font: var(--type-mono-micro);
+}
+
+.info {
+  color: var(--color-ink-subtle);
+}
+
+.warn {
+  color: var(--color-warning);
+}
+
+.error {
+  color: var(--color-danger);
+}
+
+.body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.message {
+  display: flex;
+  gap: var(--space-2);
+  min-width: 0;
+  white-space: pre;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  text-align: start;
+}
+
+button.message {
+  cursor: pointer;
+}
+
+.text {
+  min-width: 0;
+}
+
+.summary {
+  flex: 1;
+  min-width: 0;
+  color: var(--color-ink-tertiary);
+}
+
+.details {
+  flex-basis: 100%;
+  min-width: 0;
+  margin: var(--space-1) 0 0;
+  color: var(--color-ink-subtle);
+  font: inherit;
+  white-space: pre;
+}
+
+.wrap .list {
+  width: 100%;
+}
+
+.wrap .message,
+.wrap .details {
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+
+.wrap .message {
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .emptyNotice {
@@ -129,26 +225,52 @@
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: var(--text-3);
-  font-style: italic;
-  font-family: inherit;
+  min-height: 160px;
+  color: var(--color-ink-tertiary);
+  font: var(--type-body-small);
 }
 
-.badgeOk {
-  color: var(--color-success);
-  font-weight: 600;
+/* LogsPopoutPage (merged from LogsPopoutPage.module.css) */
+.popoutContainer {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-4);
+  background: var(--color-canvas);
 }
 
-.badgeWarn {
-  color: var(--color-warning);
-  font-weight: 600;
+/* LogsSettingsTab (merged from LogsSettingsTab.module.css) */
+.tabContainer {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh / var(--ui-zoom, 1) - 260px);
+  min-width: 0;
+  min-height: 400px;
 }
 
-.badgeError, .badgeCrash {
-  color: var(--color-danger);
-  font-weight: 700;
+.filter {
+  width: 170px;
 }
 
-.badgeDebug {
-  color: var(--text-3);
+/* Area tag and request id in front of the message. */
+.area,
+.req {
+  flex: none;
+  margin-inline-end: var(--space-2);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-subtle);
+  font: var(--type-mono-micro);
+}
+
+.req {
+  background: transparent;
+  cursor: pointer;
+}
+
+.req:hover {
+  color: var(--color-ink);
+  border-color: var(--color-ink-subtle);
 }

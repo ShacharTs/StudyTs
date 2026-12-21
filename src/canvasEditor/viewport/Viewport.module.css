@@ -21,11 +21,22 @@
 
 /* Fixed to the screen so a dragged object stays visible while it leaves its page. */
 .ghost {
+  left: var(--left);
+  top: var(--top);
+  width: var(--width);
+  height: var(--height);
   position: fixed;
-  z-index: 9000;
+  z-index: var(--z-viewport-ui);
   box-sizing: border-box;
   pointer-events: none;
   border: 2px dashed var(--color-primary);
   background: var(--ac-08);
   border-radius: 2px;
+}
+
+/* The stage is a well one step darker than any surface, so the page sheet reads as an object. */
+@media screen {
+  :global([data-design='next']) .viewport {
+    background: var(--color-workspace-well);
+  }
 }

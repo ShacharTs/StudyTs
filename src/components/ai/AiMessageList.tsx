@@ -1,17 +1,44 @@
-// src/components/ai/AiMessageList.tsx
 import { useRef } from 'react';
 import type { DisplayMessage } from '../../ai/chat/aiConnectionDefaults';
 import type { TranslateFn } from '@i18n';
-import { Sparkles } from 'lucide-react';
+import { Sparkles, ArrowDown } from 'lucide-react';
 import { AI_TEXT } from '../../i18n/dictionary';
 import { Latex } from '@engine/latex';
 import type { LocalizedText } from '../../i18n/localizedValue';
 import { ToolCallCard } from './ToolCallCard';
 import { splitFencedCode } from './messageSegments';
 import { CodeBlock } from './CodeBlock';
-import { StreamingIndicator } from './StreamingIndicator';
 import { useStickToBottom } from './useStickToBottom';
-import { ScrollToBottomButton } from './ScrollToBottomButton';
+import styles from './StreamingIndicator.module.css';
+
+function StreamingIndicator() {
+  return (
+    <div className={styles.container} aria-hidden="true">
+      <span className={styles.dot1} />
+      <span className={styles.dot2} />
+      <span className={styles.dot3} />
+    </div>
+  );
+}
+
+interface ScrollToBottomButtonProps {
+  val: (input?: unknown) => string;
+  onClick: () => void;
+}
+
+function ScrollToBottomButton({ val, onClick }: ScrollToBottomButtonProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={styles.button}
+      aria-label={val(AI_TEXT.scrollToBottom)}
+    >
+      <ArrowDown size={12} color="var(--ac)" />
+      <span>{val(AI_TEXT.scrollToBottom)}</span>
+    </button>
+  );
+}
 
 const STATUS_LABELS: Record<string, LocalizedText> = {
   reading: AI_TEXT.statusReading,

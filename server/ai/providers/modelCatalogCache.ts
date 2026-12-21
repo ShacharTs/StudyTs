@@ -1,8 +1,8 @@
 import crypto from 'crypto';
 import type { FallbackModelInfo } from '../../../src/core/shared/aiModelFallbacks.js';
 
-export const MODEL_CACHE_TTL_MS = 600_000; // 10 minutes
-export const NEGATIVE_CACHE_TTL_MS = 60_000; // 60 seconds
+const MODEL_CACHE_TTL_MS = 600_000; // 10 minutes
+const NEGATIVE_CACHE_TTL_MS = 60_000; // 60 seconds
 
 export interface CachedModelCatalog {
   at: number;

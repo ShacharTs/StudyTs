@@ -1,5 +1,5 @@
 import { useCanvasStore } from './useCanvasStore';
-import { createObject, type ObjectPatch, type ObjectType, type SceneObject } from '../model/sceneModel';
+import { createObject, clampToPage, pageSizeMm, type ObjectPatch, type ObjectType, type SceneObject } from '../model/sceneModel';
 import {
   addObjectCommand,
   removeObjectCommand,
@@ -113,6 +113,13 @@ function runAll(cmds: Command[], label: string): void {
   useCanvasStore.getState().execute(compositeCommand(label, cmds));
 }
 
+function pageBounds(axis: Axis): number {
+  const s = useCanvasStore.getState();
+  const page = s.doc.pages.find((p) => p.id === s.currentPageId) ?? s.doc.pages[0];
+  const size = pageSizeMm(page.orientation, page.paperSize);
+  return axis === 'x' ? size.w : size.h;
+}
+
 function align(
   axis: Axis,
   ext: Extent,
@@ -120,9 +127,11 @@ function align(
   label: string
 ): void {
   const objs = selected();
-  if (objs.length < 2) return;
-  const min = Math.min(...objs.map((o) => o[axis]));
-  const max = Math.max(...objs.map((o) => o[axis] + o[ext]));
+  if (objs.length === 0) return;
+  // One object has nothing to align to, so it aligns to the page edges.
+  const bounds = objs.length === 1 ? pageBounds(axis) : null;
+  const min = bounds ? 0 : Math.min(...objs.map((o) => o[axis]));
+  const max = bounds ?? Math.max(...objs.map((o) => o[axis] + o[ext]));
   runAll(objs.map((o) => move(o, axis, target(o, min, max), label)), label);
 }
 
@@ -134,26 +143,6 @@ export const alignTop = () => align('y', 'h', (_o, min) => min, 'Align top');
 export const alignBottom = () => align('y', 'h', (o, _min, max) => max - o.h, 'Align bottom');
 export const alignMiddle = () =>
   align('y', 'h', (o, min, max) => (min + max) / 2 - o.h / 2, 'Align middle');
-
-function distribute(axis: Axis, ext: Extent, label: string): void {
-  const objs = selected().sort((a, b) => a[axis] - b[axis]);
-  if (objs.length < 3) return;
-  const first = objs[0];
-  const last = objs[objs.length - 1];
-  const span = last[axis] - first[axis] + last[ext];
-  const totalExt = objs.reduce((sum, o) => sum + o[ext], 0);
-  const gap = (span - totalExt) / (objs.length - 1);
-  let cursor = first[axis];
-  const cmds: Command[] = [];
-  objs.forEach((o, i) => {
-    if (i > 0 && i < objs.length - 1) cmds.push(move(o, axis, cursor, label));
-    cursor += o[ext] + gap;
-  });
-  runAll(cmds, label);
-}
-
-export const distributeH = () => distribute('x', 'w', 'Distribute horizontally');
-export const distributeV = () => distribute('y', 'h', 'Distribute vertically');
 
 export function groupMembers(id: string): string[] {
   const state = useCanvasStore.getState();
@@ -217,6 +206,13 @@ export function toggleHide(): void {
   toggleFlag('hidden', 'Toggle hide');
 }
 
+// A new object with no position given starts in the middle of an A4 page (210 x 297 mm).
+function withCenteredPosition(type: ObjectType, overrides: Partial<SceneObject>): Partial<SceneObject> {
+  if (overrides.x !== undefined && overrides.y !== undefined) return { ...overrides };
+  const def = createObject(type);
+  return { ...overrides, x: overrides.x ?? (210 - def.w) / 2, y: overrides.y ?? (297 - def.h) / 2 };
+}
+
 export function addObject(
   type: ObjectType,
   overrides: Partial<SceneObject> = {},
@@ -225,16 +221,14 @@ export function addObject(
   const state = useCanvasStore.getState();
   const targetPageId = pageId ?? state.currentPageId;
 
-  const centeredOverrides: Partial<SceneObject> = { ...overrides };
-  if (overrides.x === undefined || overrides.y === undefined) {
-    const pageWidthMm = 210;
-    const pageHeightMm = 297;
-    const def = createObject(type);
-    centeredOverrides.x = overrides.x ?? (pageWidthMm - def.w) / 2;
-    centeredOverrides.y = overrides.y ?? (pageHeightMm - def.h) / 2;
+  const obj = createObject(type, withCenteredPosition(type, overrides));
+  // A point near the page edge (right-click, click with a tool) must not put the new box past the page.
+  const page = state.doc.pages.find((p) => p.id === targetPageId);
+  if (page && overrides.x !== undefined && overrides.y !== undefined) {
+    const at = clampToPage(obj.x, obj.y, obj.w, obj.h, page.orientation, page.paperSize);
+    obj.x = at.x;
+    obj.y = at.y;
   }
-
-  const obj = createObject(type, centeredOverrides);
   state.execute(addObjectCommand(obj, targetPageId));
   useCanvasStore.getState().select([obj.id]);
   return obj;

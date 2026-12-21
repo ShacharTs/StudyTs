@@ -1,10 +1,11 @@
 import { Router, Request, Response } from 'express';
 import type { PrismaClient, Topic } from '@prisma/client';
 import { commitScene } from '../utils/commitScene.js';
-import { validateBlocks } from '../../src/core/validation/blocks/index.js';
+import { validateStoredScene } from '../../src/core/validation/blocks/validateStoredScene.js';
 import type { ManualSceneOp, SceneNode } from '../../src/core/types/canvasScene.js';
 import { snapshotScene } from './sceneHistoryManager.js';
-import { applySingleSceneOp, pruneDanglingConnectors, SceneMutationState } from './sceneOpsApplier.js';
+import { sceneBlocks } from '../../src/core/canvasBlocks/sceneBlocks.js';
+import { applySingleSceneOp, pruneDanglingConnectorsEverywhere, SceneMutationState } from './sceneOpsApplier.js';
 import { route } from '../utils/routeHandler.js';
 import { sceneIdWhere, topicOrIdWhere } from './topicCrud.js';
 import { assetUploadRouter } from './assetUpload.js';
@@ -39,10 +40,13 @@ export function resolvePagesForSave(
 
 export function buildMutationState(scene: SceneRecord, reqBody: SceneSaveBody): SceneMutationState {
   const opsRequested = Array.isArray(reqBody.ops) && reqBody.ops.length > 0;
+  const pages = resolvePagesForSave(opsRequested, reqBody.pages, scene.pages);
+  // A paged scene keeps its blocks only in its pages; its old flat copy (files saved before that rule) is dropped here.
+  const flat = pages && pages.length > 0 ? [] : sceneBlocks(scene);
   return {
-    blocks: ((scene.blocks as Record<string, unknown>[]) || []).map((b) => ({ ...b })),
+    blocks: flat.map((b) => ({ ...b })),
     sceneNodes: { ...((scene.nodes as Record<string, SceneNode>) || {}), ...(reqBody.nodes || {}) },
-    pages: resolvePagesForSave(opsRequested, reqBody.pages, scene.pages),
+    pages,
   };
 }
 
@@ -66,105 +70,9 @@ export function applyOptionalSceneFields(
   }
 }
 
-// Collects every block id already present anywhere in the incoming request
-// (new blocks plus every block already saved in req.body.pages, which the
-// UI's save request always includes — see scenes.ts's handleSaveScene
-// comment on req.body.pages) so a connector's fromBlockId/toBlockId can be
-// cross-referenced against the FULL incoming scene, not just whichever
-// array it happens to arrive in. Without this, a connector between two
-// already-saved blocks (the common case) always failed validation, since
-// validateBlocks only ever saw the isolated addedBlocks/replaceBlocks array.
-function collectAllIncomingBlockIds(req: Request): Set<string> {
-  const blockLists: unknown[] = [req.body.replaceBlocks, req.body.addedBlocks];
-  if (Array.isArray(req.body.pages)) blockLists.push(...req.body.pages.map((page: { blocks?: unknown } | null) => page?.blocks));
-  const ids = new Set<string>();
-  for (const list of blockLists) {
-    if (!Array.isArray(list)) continue;
-    for (const b of list) {
-      const id = b && typeof b === 'object' ? (b as Record<string, unknown>).id : undefined;
-      if (typeof id === 'string') ids.add(id);
-    }
-  }
-  return ids;
-}
-
-/** First connector in `list` whose from/to block id is missing from the whole request, as an error message. */
-function findConnectorAnchorError(list: unknown[], allIds: Set<string>): string | null {
-  for (const [i, raw] of list.entries()) {
-    const b = raw as Record<string, unknown>;
-    if (b.kind !== 'connector') continue;
-    for (const side of ['fromBlockId', 'toBlockId']) {
-      if (!allIds.has(b[side] as string)) return `Invalid blocks: connector at index ${i} ("${b.id}"): ${side} "${b[side]}" does not match any block in this request`;
-    }
-  }
-  return null;
-}
-
-/**
- * Validates the initial (pre-op) blocks on a scene-save request: each of
- * replaceBlocks/addedBlocks must be individually well-formed (validateBlocks'
- * own per-kind shape checks), and any connector among them must anchor to a
- * block id that exists SOMEWHERE in the full incoming request — new blocks
- * or blocks already saved in req.body.pages — not just within its own array.
- */
-export function validateInitialBlocks(req: Request): string | null {
-  if (typeof req.body?.sceneId !== 'string') return 'sceneId must be a string';
-  const allIds = collectAllIncomingBlockIds(req);
-  for (const list of [req.body.replaceBlocks, req.body.addedBlocks]) {
-    if (!Array.isArray(list) || list.length === 0) continue;
-    const err = validateBlocks(list, req.body.nodes);
-    if (err) return `Invalid blocks: ${err}`;
-    const anchorError = findConnectorAnchorError(list, allIds);
-    if (anchorError) return anchorError;
-  }
-  return null;
-}
-
-function patchDeletes(blocks: Record<string, unknown>[], deletedIds?: string[]): Record<string, unknown>[] {
-  if (!deletedIds || deletedIds.length === 0) return blocks;
-  const deleteSet = new Set(deletedIds);
-  return blocks
-    .filter((b) => !deleteSet.has(b.id as string))
-    .filter((b) => b.kind !== 'connector' || (!deleteSet.has(b.fromBlockId as string) && !deleteSet.has(b.toBlockId as string)));
-}
-
-function patchContent(blocks: Record<string, unknown>[], patches?: Array<{ id: string; fields?: Record<string, unknown> }>): void {
-  if (!patches || patches.length === 0) return;
-  for (const patch of patches) {
-    const block = blocks.find((b) => b.id === patch.id);
-    if (block && patch.fields) Object.assign(block, patch.fields);
-  }
-}
-
-function patchGeometry(blocks: Record<string, unknown>[], patches?: Array<{ id: string; x: number; y: number; width: number; height: number }>): void {
-  if (!patches || patches.length === 0) return;
-  for (const patch of patches) {
-    const block = blocks.find((b) => b.id === patch.id);
-    if (block) Object.assign(block, { x: patch.x, y: patch.y, width: patch.width, height: patch.height });
-  }
-}
-
-interface LegacyPatchBody {
-  replaceBlocks?: Record<string, unknown>[];
-  deletedIds?: string[];
-  addedBlocks?: Record<string, unknown>[];
-  contentPatches?: Parameters<typeof patchContent>[1];
-  geometryPatches?: Parameters<typeof patchGeometry>[1];
-}
-
-function applyLegacyPatches(
-  initialBlocks: Record<string, unknown>[],
-  body: LegacyPatchBody
-): Record<string, unknown>[] {
-  const { replaceBlocks, deletedIds, addedBlocks, contentPatches, geometryPatches } = body;
-
-  if (replaceBlocks && replaceBlocks.length > 0) return replaceBlocks;
-
-  let blocks = patchDeletes(initialBlocks, deletedIds);
-  if (addedBlocks && addedBlocks.length > 0) blocks = [...blocks, ...addedBlocks];
-  patchContent(blocks, contentPatches);
-  patchGeometry(blocks, geometryPatches);
-  return blocks;
+// A save request must name its scene.
+function validateSaveRequest(req: Request): string | null {
+  return typeof req.body?.sceneId === 'string' ? null : 'sceneId must be a string';
 }
 
 interface ConcurrencyMismatchResult {
@@ -181,42 +89,43 @@ function checkOptimisticConcurrency(
   expectedVersion: number | undefined,
   expectedUpdatedAt: string | undefined
 ): ConcurrencyMismatchResult | null {
-  if (expectedVersion !== undefined) {
-    const currentVersion = typeof scene.version === 'number' ? scene.version : 0;
-    if (currentVersion !== expectedVersion) {
-      return {
-        error: `Conflict: scene version mismatch. Expected version ${expectedVersion}, but server has version ${currentVersion}.`,
-        currentVersion,
-        expectedVersion,
-      };
-    }
-  }
+  return versionMismatch(scene, expectedVersion) ?? timestampMismatch(scene, topic, expectedUpdatedAt);
+}
 
-  if (expectedUpdatedAt !== undefined) {
-    const currentUpdatedAt =
-      (typeof scene.updatedAt === 'string' ? scene.updatedAt : topic.updatedAt?.toISOString()) ?? null;
-    if (currentUpdatedAt && currentUpdatedAt !== expectedUpdatedAt) {
-      return {
-        error: `Conflict: scene timestamp mismatch. Expected updatedAt ${expectedUpdatedAt}, but server has ${currentUpdatedAt}.`,
-        currentUpdatedAt,
-        expectedUpdatedAt,
-      };
-    }
-  }
+function currentUpdatedAt(scene: Record<string, unknown>, topic: { updatedAt?: Date | null }): string | null {
+  return (typeof scene.updatedAt === 'string' ? scene.updatedAt : topic.updatedAt?.toISOString()) ?? null;
+}
 
-  return null;
+function versionMismatch(scene: Record<string, unknown>, expectedVersion: number | undefined): ConcurrencyMismatchResult | null {
+  if (expectedVersion === undefined) return null;
+  const currentVersion = typeof scene.version === 'number' ? scene.version : 0;
+  if (currentVersion === expectedVersion) return null;
+  return {
+    error: `Conflict: scene version mismatch. Expected version ${expectedVersion}, but server has version ${currentVersion}.`,
+    currentVersion,
+    expectedVersion,
+  };
+}
+
+function timestampMismatch(
+  scene: Record<string, unknown>,
+  topic: { updatedAt?: Date | null },
+  expectedUpdatedAt: string | undefined
+): ConcurrencyMismatchResult | null {
+  if (expectedUpdatedAt === undefined) return null;
+  const current = currentUpdatedAt(scene, topic);
+  if (!current || current === expectedUpdatedAt) return null;
+  return {
+    error: `Conflict: scene timestamp mismatch. Expected updatedAt ${expectedUpdatedAt}, but server has ${current}.`,
+    currentUpdatedAt: current,
+    expectedUpdatedAt,
+  };
 }
 
 export const scenesRouter = Router();
 const MAX_OPS = 1000;
 
 scenesRouter.use(assetUploadRouter);
-
-// validateInitialBlocks lives in ./sceneBlockValidation.ts — extracted there
-// (rather than inlined here) to keep this file from growing past its
-// existing 245-line size, following the same split-per-concern pattern
-// already used for sceneConcurrency.ts/sceneHistoryManager.ts/
-// sceneOpsApplier.ts/sceneLegacyPatches.ts.
 
 function executeMutationOps(req: Request, mutationState: SceneMutationState): string | null {
   const { ops } = req.body;
@@ -228,9 +137,7 @@ function executeMutationOps(req: Request, mutationState: SceneMutationState): st
       const err = applySingleSceneOp(ops[i] as ManualSceneOp, mutationState);
       if (err) return `Op ${i}: ${err}`;
     }
-    return null;
   }
-  mutationState.blocks = applyLegacyPatches(mutationState.blocks, req.body);
   return null;
 }
 
@@ -243,28 +150,22 @@ function prepareSceneObject(topic: Topic): Record<string, unknown> {
 async function persistSceneMutation(
   prisma: PrismaClient,
   topic: Topic,
-  scene: Record<string, unknown>,
+  { scene, before }: { scene: Record<string, unknown>; before: Record<string, unknown> },
   mutationState: SceneMutationState,
   req: Request,
   res: Response
 ): Promise<void> {
-  await snapshotScene(prisma, topic);
+  await snapshotScene(prisma, { ...topic, scene: before }, 'ai');
   scene.version = (typeof scene.version === 'number' ? scene.version : 0) + 1;
   scene.updatedAt = new Date().toISOString();
-  // scene.blocks is legacy/pre-pagination — once a scene has pages, the editor only
-  // ever reads scene.pages[activePageIndex].blocks (useCanvasBlockState.ts's
-  // currentPageBlocks), so continuing to write scene.blocks here from
-  // mutationState.blocks (itself only patched by the no-ops legacy path, never by the
-  // page-aware ops path) let it silently drift out of sync with scene.pages on every
-  // save — extra/missing block ids that were invisible in the editor but corrupted the
-  // saved data. Only single-page (no-pages-yet) scenes still need this field written.
+  // Blocks are stored once: in the pages when the scene has pages (the flat list is then empty), else flat.
   const hasPages = Array.isArray(mutationState.pages) && mutationState.pages.length > 0;
-  if (!hasPages) scene.blocks = mutationState.blocks;
+  scene.blocks = hasPages ? [] : mutationState.blocks;
   scene.nodes = mutationState.sceneNodes;
   applyOptionalSceneFields(scene, req.body, mutationState.pages);
 
   await commitScene(prisma, topic, scene, 'ai-ops');
-  res.json({ updatedIds: mutationState.blocks.map((b) => b.id), version: scene.version, updatedAt: scene.updatedAt, scene });
+  res.json({ updatedIds: sceneBlocks(mutationState).map((b) => b.id), version: scene.version, updatedAt: scene.updatedAt, scene });
 }
 
 interface ConcurrencyBody {
@@ -293,25 +194,28 @@ async function fetchTopicAndScene(prisma: PrismaClient, sceneId: string, reqBody
   return { status: 200, topic, scene };
 }
 
-async function handleSaveScene(req: Request, res: Response): Promise<void> {
+// A failed fetch carries an error message or a conflict body; with neither, nothing is sent.
+function respondFetchFailure(res: Response, fetched: { status: number; error?: string; conflict?: ConcurrencyMismatchResult }): void {
+  if (fetched.error) res.status(fetched.status).json({ error: fetched.error });
+  else if (fetched.conflict) res.status(fetched.status).json(fetched.conflict);
+}
+
+async function saveScene(req: Request, res: Response): Promise<void> {
   const prisma: PrismaClient = req.prisma;
-  const initialError = validateInitialBlocks(req);
+  const initialError = validateSaveRequest(req);
   if (initialError) return void res.status(400).json({ error: initialError });
 
   const sceneFetch = await fetchTopicAndScene(prisma, req.body.sceneId, req.body);
-  if (sceneFetch.status !== 200) {
-    if (sceneFetch.error) return void res.status(sceneFetch.status).json({ error: sceneFetch.error });
-    if (sceneFetch.conflict) return void res.status(sceneFetch.status).json(sceneFetch.conflict);
-    return;
-  }
+  if (sceneFetch.status !== 200) return void respondFetchFailure(res, sceneFetch);
 
   const { topic, scene } = sceneFetch;
   if (!topic || !scene) return void res.status(500).json({ error: 'Internal server error' });
+  // The ops below change the scene in place; the version kept for undo is the scene as it was.
+  const before = structuredClone(scene);
 
   // The UI save button (canvasHistoryApi.ts's saveCanvasChanges) sends no `ops` — it
   // computes the full updated pages client-side and sends them as req.body.pages.
-  // executeMutationOps's no-ops fallback (applyLegacyPatches) only ever touches
-  // mutationState.blocks, never .pages — so preferring the stale scene.pages here meant
+  // Preferring the stale scene.pages here meant
   // the client's actual edited page content was silently discarded on every UI save for
   // any topic that already had pages: the response looked like a success (write did
   // happen, just to the wrong/old pages), but the edit never reached what the editor
@@ -323,14 +227,15 @@ async function handleSaveScene(req: Request, res: Response): Promise<void> {
   const opErr = executeMutationOps(req, mutationState);
   if (opErr) return void res.status(400).json({ error: opErr });
 
-  mutationState.blocks = pruneDanglingConnectors(mutationState.blocks);
-  const validationError = validateBlocks(mutationState.blocks, mutationState.sceneNodes);
+  pruneDanglingConnectorsEverywhere(mutationState);
+  // A lecture the editor saved holds arrows, nodes and lines the AI may not insert; those are held to a looser check.
+  const validationError = validateStoredScene({ blocks: mutationState.blocks, pages: mutationState.pages, nodes: mutationState.sceneNodes });
   if (validationError) return void res.status(400).json({ error: `Invalid scene state after operations: ${validationError}` });
 
-  await persistSceneMutation(prisma, topic, scene, mutationState, req, res);
+  await persistSceneMutation(prisma, topic, { scene, before }, mutationState, req, res);
 }
 
-scenesRouter.post('/canvas-editor/save', route(handleSaveScene));
+scenesRouter.post('/canvas-editor/save', route(saveScene));
 
 async function findTopicForTarget(prisma: PrismaClient, targetId: string) {
   return await prisma.topic.findFirst({ where: topicOrIdWhere(targetId) });
@@ -341,7 +246,7 @@ function formatSceneResult(topic: Topic, scene: Record<string, unknown>) {
     scene,
     topicId: topic.topicId,
     version: typeof scene.version === 'number' ? scene.version : 0,
-    updatedAt: (typeof scene.updatedAt === 'string' ? scene.updatedAt : topic.updatedAt?.toISOString()) ?? null,
+    updatedAt: currentUpdatedAt(scene, topic),
   };
 }
 

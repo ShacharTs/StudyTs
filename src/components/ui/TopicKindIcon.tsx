@@ -1,19 +1,13 @@
-// src/components/ui/TopicKindIcon.tsx
 /**
  * The icon that says what a topic opens: a play triangle for the Step player, a page for the Canvas.
  * Its colour follows the accent chosen in Settings (see --kind-player / --kind-canvas) and it carries the
  * kind's name as its accessible label, so the meaning never depends on colour alone.
  */
 
-import { File, FileText, Play } from 'lucide-react';
-import { useTopicKindLabel, type TopicKind } from './topicKinds';
-import styles from './TopicKindIcon.module.css';
+import { useTopicKindLabel, topicKindEntry, type TopicKind } from './topicKinds';
+import styles from '../designNext/ui/shared.module.css';
 
-const ICONS = {
-  canvas: { Icon: File, className: styles.canvas },
-  stepPlayer: { Icon: Play, className: styles.player },
-  file: { Icon: FileText, className: styles.canvas },
-} as const;
+const TONE_CLASS = { canvas: styles.canvas, player: styles.player } as const;
 
 interface TopicKindIconProps {
   kind: TopicKind;
@@ -24,7 +18,8 @@ interface TopicKindIconProps {
 
 export function TopicKindIcon({ kind, size = 16, decorative = false }: TopicKindIconProps) {
   const label = useTopicKindLabel(kind);
-  const { Icon, className } = ICONS[kind];
+  const { Icon, tone } = topicKindEntry(kind);
+  const className = TONE_CLASS[tone];
   const a11y = decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label, title: label };
   return (
     <span className={`${styles.icon} ${className}`} {...a11y}>

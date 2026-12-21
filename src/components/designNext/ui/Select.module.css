@@ -1,0 +1,62 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+}
+
+.select {
+  width: 100%;
+  height: var(--next-control-h, 28px);
+  padding-inline: 10px 32px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-2);
+  color: var(--color-ink);
+  font: var(--type-body-small);
+  appearance: none;
+  cursor: pointer;
+  transition: border-color var(--motion-color), background var(--motion-color);
+}
+
+.withIcon .select {
+  padding-inline-start: 34px;
+}
+
+.select:hover:not(:disabled) {
+  background: var(--color-surface-3);
+}
+
+.select:focus,
+.select:focus-visible {
+  border-color: var(--color-primary);
+  outline: none;
+}
+
+.select:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lead,
+.chevron {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  color: var(--color-ink-subtle);
+  pointer-events: none;
+}
+
+.lead {
+  inset-inline-start: 10px;
+}
+
+.chevron {
+  inset-inline-end: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .select {
+    transition: none;
+  }
+}

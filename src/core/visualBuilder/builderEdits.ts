@@ -1,20 +1,55 @@
 import type { Point } from '../geometry/geometryPrimitives';
-import type { BuilderShape, VisualElementSpec, VisualSpec, VisualStepSpec } from '../types/visualSpec';
-import { BUILDER_TEXT } from '../../i18n/dictionary';
-import { removeElement } from '../visualSpec/visualSpecEdits';
+import { UNTIMED, type BuilderShape, type DraftElement, type ClipVisualElementSpec as VisualElementSpec, type ClipVisualSpec as VisualSpec } from '../types/visualSpec';
+import { deleteElement, setElementTextInSpec } from '../visualTimeline/elementEdits';
 import { parseViewBox, type StageSize } from '../shared/stageSize';
 import { nextId } from './builderIds';
 import { boxesOverlap, clampBox, elementBox, MIN_SIZE, moveElement, setElementBox, type GeometryBox } from './builderGeometry';
-import { createLabel, createShapeElements, labelBox, shapeLabel } from './shapeCatalog';
-import { rerouteLinks } from './connectors';
+import { createLabel, createShapeElements, labelBox } from './shapeCatalog';
+import { connectShapes, rerouteLinks } from './connectors';
 import { writeSlotText } from './diagramPacks/packLabelSlots';
 import { elementLabelHostBox } from './diagramPacks/packObjectElements';
 import { packObjectByRef } from './diagramPacks/stylePackRegistry';
 
 export const childrenOf = (spec: VisualSpec, id: string): VisualElementSpec[] => spec.elements.filter((el) => el.builder?.parent === id);
 
+// Lines and arrows are connectors, so only these closed shapes get a label.
+const LABELLED_SHAPES: readonly BuilderShape[] = ['circle', 'ellipse', 'box', 'rounded', 'diamond', 'triangle'];
+
+// Pack objects are labelled by their own kind and label slot: a closed or box object with a slot (state, router, server)
+// takes one; text objects already hold their words and thin bars (packet, fork bar) have no room for one.
+const LABELLED_PACK_KINDS: readonly string[] = ['closed', 'box'];
+
+export function canLabelShape(el: VisualElementSpec): boolean {
+  if (!isOwner(el)) return false;
+  if (el.builder?.pack) {
+    const object = packObjectByRef(el.builder.pack);
+    return !!object && LABELLED_PACK_KINDS.includes(object.kind) && object.labelAt !== 'none';
+  }
+  return !!el.builder?.shape && LABELLED_SHAPES.includes(el.builder.shape);
+}
+
+// A shape's text is its child label, so the words move, resize and delete with the shape. The label is made on the first
+// write and takes the shape's timing so it appears with the shape, never on its own.
+export function setShapeLabelInSpec(spec: VisualSpec, id: string, text: string): VisualSpec {
+  const owner = spec.elements.find((el) => el.id === id);
+  if (!owner || !canLabelShape(owner)) return spec;
+  // A label that lands past the edge (a router's label below a box at the bottom) pulls its shape back so both stay on stage.
+  return bringInside(writeShapeLabel(spec, owner, id, text), id);
+}
+
+function writeShapeLabel(spec: VisualSpec, owner: VisualElementSpec, id: string, text: string): VisualSpec {
+  const object = packObjectByRef(owner.builder?.pack);
+  const slotted = object ? writeSlotText(spec, object, id, text) : null;
+  if (slotted) return slotted;
+  const existing = childrenOf(spec, id).find((el) => el.kind === 'math');
+  if (existing) return setElementTextInSpec(spec, existing.id, text);
+  // The host box follows labelAt, so a router's label lands below the box instead of across it.
+  const label: VisualElementSpec = { ...createLabel(id, elementLabelHostBox(owner), text), timing: { ...owner.timing } };
+  return { ...spec, elements: [...spec.elements, label] };
+}
+
 // A label or decoration belongs to its owner's group, so selecting or deleting it acts on the whole object.
-export function groupMemberSpecs(spec: VisualSpec, id: string): VisualElementSpec[] {
+function groupMemberSpecs(spec: VisualSpec, id: string): VisualElementSpec[] {
   const el = spec.elements.find((candidate) => candidate.id === id);
   const owner = el?.builder?.parent ? spec.elements.find((candidate) => candidate.id === el.builder?.parent) : el;
   const group = owner?.builder?.group;
@@ -43,10 +78,11 @@ function unionBox(boxes: GeometryBox[]): GeometryBox {
 }
 
 // Shifts a group of shapes (labels follow, links are rerouted by the caller) so the group stays on the canvas.
+// Labels count in the box: a label placed below or above its shape can otherwise sit past the edge while the shape fits.
 function keepInside(spec: VisualSpec, elements: VisualElementSpec[]): VisualElementSpec[] {
-  const owners = elements.filter((el) => !el.builder?.link && !el.builder?.parent);
-  if (owners.length === 0) return elements;
-  const box = unionBox(owners.map(elementBox));
+  const parts = elements.filter((el) => !el.builder?.link);
+  if (parts.length === 0) return elements;
+  const box = unionBox(parts.map(elementBox));
   const inside = clampBox(box, sizeOf(spec));
   const dx = inside.x - box.x;
   const dy = inside.y - box.y;
@@ -54,7 +90,7 @@ function keepInside(spec: VisualSpec, elements: VisualElementSpec[]): VisualElem
   return elements.map((el) => (el.builder?.link ? el : moveElement(el, dx, dy)));
 }
 
-export const isOwner = (el: VisualElementSpec): boolean => !el.builder?.say && !el.builder?.parent && !el.builder?.link;
+export const isOwner = (el: VisualElementSpec): boolean => !el.builder?.parent && !el.builder?.link;
 
 function slotPositions(spec: VisualSpec): Point[] {
   const { w, h } = sizeOf(spec);
@@ -66,7 +102,10 @@ function slotPositions(spec: VisualSpec): Point[] {
 }
 
 // The first grid slot where the new shape's box (after clamping) overlaps no existing shape, or the middle when the canvas is full.
-export type ElementsFactory = (id: string, at: Point, viewWidth: number) => VisualElementSpec[];
+export type ElementsFactory = (id: string, at: Point, viewWidth: number) => DraftElement[];
+
+// Shape factories build without a clip window; a placed element starts untimed until its caller sets one.
+const untimed = (drafts: DraftElement[]): VisualElementSpec[] => drafts.map((draft) => ({ ...draft, timing: UNTIMED }));
 
 const presetFactory = (shape: BuilderShape): ElementsFactory => (id, at, viewWidth) => createShapeElements(shape, id, at, viewWidth);
 
@@ -74,7 +113,7 @@ function freeSlotElements(spec: VisualSpec, make: ElementsFactory, id: string, t
   const middle = { x: sizeOf(spec).w / 2, y: (sizeOf(spec).h - 110) / 2 };
   let fallback: VisualElementSpec[] | null = null;
   for (const slot of [...slotPositions(spec), middle]) {
-    const placed = keepInside(spec, make(id, slot, sizeOf(spec).w));
+    const placed = keepInside(spec, untimed(make(id, slot, sizeOf(spec).w)));
     fallback ??= placed;
     const box = unionBox(placed.filter(isOwner).map(elementBox));
     if (taken.every((other) => !boxesOverlap(box, other))) return placed;
@@ -82,33 +121,22 @@ function freeSlotElements(spec: VisualSpec, make: ElementsFactory, id: string, t
   return fallback ?? [];
 }
 
-export function nextFreePosition(spec: VisualSpec): Point {
-  const taken = spec.elements.filter(isOwner).map(elementBox);
-  const free = slotPositions(spec).find((slot) => taken.every((box) => !boxesOverlap({ x: slot.x - 45, y: slot.y - 45, w: 90, h: 90 }, box)));
-  return free ?? { x: sizeOf(spec).w / 2, y: (sizeOf(spec).h - 110) / 2 };
-}
-
 export function addShape(spec: VisualSpec, shape: BuilderShape, at?: Point): { spec: VisualSpec; id: string } {
   return appendShape(spec, shape, spec.elements.filter(isOwner).map(elementBox), at);
 }
 
 // `taken` is the set of boxes a free slot must avoid, so a step-scoped add can ignore what is not on screen.
-export function appendShape(spec: VisualSpec, shape: BuilderShape, taken: GeometryBox[], at?: Point): { spec: VisualSpec; id: string } {
+function appendShape(spec: VisualSpec, shape: BuilderShape, taken: GeometryBox[], at?: Point): { spec: VisualSpec; id: string } {
   return appendObject(spec, shape, presetFactory(shape), taken, at);
 }
 
 // Same placement rules for any object; `make` draws it once a slot is chosen.
 export function appendObject(spec: VisualSpec, prefix: string, make: ElementsFactory, taken: GeometryBox[], at?: Point): { spec: VisualSpec; id: string } {
   const id = nextId(prefix, spec.elements.map((el) => el.id));
-  const created = at ? keepInside(spec, make(id, at, sizeOf(spec).w)) : freeSlotElements(spec, make, id, taken);
+  const created = at ? keepInside(spec, untimed(make(id, at, sizeOf(spec).w))) : freeSlotElements(spec, make, id, taken);
   return { spec: { ...spec, elements: [...spec.elements, ...created] }, id };
 }
 
-
-export function addLabelledShape(spec: VisualSpec, shape: BuilderShape, label: string, at?: Point): { spec: VisualSpec; id: string } {
-  const added = addShape(spec, shape, at);
-  return { spec: setElementText(added.spec, added.id, label), id: added.id };
-}
 
 // Moves shapes (and their labels) and re-routes connectors.
 export function moveElements(spec: VisualSpec, ids: string[], dx: number, dy: number): VisualSpec {
@@ -135,9 +163,15 @@ function refitChild(child: VisualElementSpec, from: GeometryBox, to: GeometryBox
 // Resizes a shape, re-centres its label and re-routes connectors.
 export function resizeElement(spec: VisualSpec, id: string, requested: GeometryBox): VisualSpec {
   const canvas = sizeOf(spec);
+  // Clamping the near edge alone would move the far edge; the far edge stays where the drag put it, pulled in to the stage.
   const x = Math.min(Math.max(0, requested.x), canvas.w - MIN_SIZE);
   const y = Math.min(Math.max(0, requested.y), canvas.h - MIN_SIZE);
-  const box = { x, y, w: Math.min(requested.w, Math.max(MIN_SIZE, canvas.w - x)), h: Math.min(requested.h, Math.max(MIN_SIZE, canvas.h - y)) };
+  const box = {
+    x,
+    y,
+    w: Math.min(Math.max(MIN_SIZE, Math.min(canvas.w, requested.x + requested.w) - x), canvas.w - x),
+    h: Math.min(Math.max(MIN_SIZE, Math.min(canvas.h, requested.y + requested.h) - y), canvas.h - y),
+  };
   const resized = spec.elements.map((el) => (el.id === id ? setElementBox(el, box) : el));
   const parent = resized.find((el) => el.id === id);
   const before = spec.elements.find((el) => el.id === id);
@@ -174,7 +208,8 @@ export function setElementText(spec: VisualSpec, id: string, text: string): Visu
   if (label) return { ...spec, elements: spec.elements.map((candidate) => (candidate.id === label.id ? { ...candidate, content: text } : candidate)) };
   const index = spec.elements.indexOf(el);
   const elements = [...spec.elements];
-  elements.splice(index + 1, 0, createLabel(id, elementLabelHostBox(el), text));
+  // A label lives on its owner's timeline, so it appears and disappears with it.
+  elements.splice(index + 1, 0, { ...createLabel(id, elementLabelHostBox(el), text), timing: el.timing });
   return { ...spec, elements };
 }
 
@@ -189,84 +224,11 @@ function doomedIds(spec: VisualSpec, ids: string[]): Set<string> {
   return doomed;
 }
 
-function withoutBlocksOn(step: VisualStepSpec, doomed: Set<string>): VisualStepSpec {
-  const blocks = step.builder?.blocks;
-  if (!blocks) return step;
-  return { ...step, builder: { ...step.builder, blocks: blocks.filter((block) => !block.target || !doomed.has(block.target)) } };
-}
-
-// Deletes shapes with their labels, connectors touching them, tween targets and blocks that reference them.
+// Deletes shapes with their labels, connectors touching them, and the motions that only moved them.
 export function deleteElements(spec: VisualSpec, ids: string[]): VisualSpec {
   const doomed = doomedIds(spec, ids);
-  const next = [...doomed].reduce(removeElement, spec);
-  return { ...next, steps: next.steps.map((step) => withoutBlocksOn(step, doomed)) };
+  return [...doomed].reduce(deleteElement, spec);
 }
-
-export function duplicateElement(spec: VisualSpec, id: string): { spec: VisualSpec; id: string } | null {
-  const source = spec.elements.find((el) => el.id === id);
-  if (!source || source.builder?.link) return null;
-  const newId = nextId(source.builder?.shape ?? source.kind, spec.elements.map((el) => el.id));
-  const copies = [source, ...childrenOf(spec, id)].map((el) => {
-    const moved = moveElement(el, 24, 24);
-    if (el.id === id) return { ...moved, id: newId };
-    return { ...moved, id: `${newId}${el.id.slice(id.length)}`, builder: { ...moved.builder, parent: newId } };
-  });
-  return { spec: { ...spec, elements: [...spec.elements, ...keepInside(spec, copies)] }, id: newId };
-}
-
-// Front = last (drawn on top); back = just above the connectors, which always stay at the bottom.
-export function moveInOrder(spec: VisualSpec, id: string, where: 'front' | 'back'): VisualSpec {
-  const group = spec.elements.filter((el) => el.id === id || el.builder?.parent === id);
-  const rest = spec.elements.filter((el) => !group.includes(el));
-  if (where === 'front') return { ...spec, elements: [...rest, ...group] };
-  const firstShape = rest.findIndex((el) => !el.builder?.link);
-  const at = firstShape === -1 ? rest.length : firstShape;
-  return { ...spec, elements: [...rest.slice(0, at), ...group, ...rest.slice(at)] };
-}
-
-const TEXT_KINDS = ['math', 'bubble', 'text'];
-
-const plain = (text: string): string => text.replace(/[*$\\]/g, '').trim().slice(0, 24);
-
-// An arrow's lane row reads from its ends, since the arrow itself cannot be named.
-function endpointName(spec: VisualSpec, id: string): string {
-  const el = spec.elements.find((candidate) => candidate.id === id);
-  if (el?.builder?.name) return el.builder.name;
-  const text = el && TEXT_KINDS.includes(el.kind) ? el.content : childrenOf(spec, id).find((child) => child.kind === 'math')?.content;
-  const name = text ? plain(text) : '';
-  return name || id;
-}
-
-// The words around an element's name, so a caller can speak any language; the default is English from the builder table.
-export interface ElementWords {
-  arrow: (from: string, to: string) => string;
-  labelled: (shape: string, label: string) => string;
-  identified: (shape: string, id: string) => string;
-  shape: (shape?: BuilderShape) => string;
-}
-
-const fillWords = (text: string, values: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (_match, key: string) => values[key] ?? '');
-
-export const ENGLISH_ELEMENT_WORDS: ElementWords = {
-  arrow: (from, to) => fillWords(BUILDER_TEXT.nameArrow.en, { from, to }),
-  labelled: (shape, label) => fillWords(BUILDER_TEXT.nameLabelled.en, { shape, label }),
-  identified: (shape, id) => fillWords(BUILDER_TEXT.nameIdentified.en, { shape, id }),
-  shape: shapeLabel,
-};
-
-export function describeElementWith(spec: VisualSpec, id: string, words: ElementWords): string {
-  const el = spec.elements.find((candidate) => candidate.id === id);
-  if (!el) return id;
-  if (el.builder?.name) return el.builder.name;
-  if (el.builder?.link) return words.arrow(endpointName(spec, el.builder.link.from), endpointName(spec, el.builder.link.to));
-  const isText = TEXT_KINDS.includes(el.kind);
-  const label = isText ? el.content : childrenOf(spec, id).find((child) => child.kind === 'math')?.content;
-  const name = words.shape(el.builder?.shape);
-  // The text is the name: a labelled shape is named by its text alone.
-  return label ? plain(label) : words.identified(name, id);
-}
-
-export const describeElement = (spec: VisualSpec, id: string): string => describeElementWith(spec, id, ENGLISH_ELEMENT_WORDS);
 
 function isNameable(el: { builder?: { link?: unknown; parent?: unknown } } | undefined): boolean {
   if (!el) return false;
@@ -283,35 +245,13 @@ export function renameBuilderElement(spec: VisualSpec, id: string, name: string)
   return { ...spec, elements: spec.elements.map((candidate) => (candidate.id === id ? { ...candidate, builder } : candidate)) };
 }
 
-const labelOf = (spec: VisualSpec, id: string): VisualElementSpec | undefined => childrenOf(spec, id).find((child) => child.kind === 'math');
-
-export const hasLabel = (spec: VisualSpec, id: string): boolean => labelOf(spec, id) !== undefined;
-
-export function canAddLabel(spec: VisualSpec, id: string): boolean {
-  const el = spec.elements.find((candidate) => candidate.id === id);
-  return el !== undefined && !el.builder?.link && !TEXT_KINDS.includes(el.kind) && !hasLabel(spec, id);
-}
-
-export function removeLabel(spec: VisualSpec, id: string): VisualSpec {
-  const label = labelOf(spec, id);
-  return label ? deleteElements(spec, [label.id]) : spec;
-}
-
-export function elementText(spec: VisualSpec, id: string): string {
-  const el = spec.elements.find((candidate) => candidate.id === id);
-  return labelOf(spec, id)?.content ?? el?.content ?? '';
-}
-
-// Inline editing: blank text removes a shape's label instead of leaving an empty one.
-export function setShapeText(spec: VisualSpec, id: string, text: string): VisualSpec {
-  const el = spec.elements.find((candidate) => candidate.id === id);
-  if (el && text.trim() === '' && !TEXT_KINDS.includes(el.kind)) return removeLabel(spec, id);
-  return setElementText(spec, id, text);
-}
-
-// Omitted at normal speed so specs that never set a speed stay byte-identical.
-export function setSpecSpeed(spec: VisualSpec, speed: number): VisualSpec {
-  const next = { ...spec };
-  delete next.speed;
-  return speed === 1 ? next : { ...next, speed };
+// Joins two shapes with an arrow from source to target. A self link is refused here, because connectShapes would make a loop
+// and a click on the source during Connect should only cancel. The link takes the source's timing: an untimed link is never
+// active on the stage, so it would stay invisible until selected.
+export function connectTo(spec: VisualSpec, fromId: string, targetId: string): { spec: VisualSpec; id: string } | null {
+  if (fromId === targetId) return null;
+  const source = spec.elements.find((el) => el.id === fromId);
+  const joined = connectShapes(spec, fromId, targetId, true);
+  if (!source || !joined) return null;
+  return { spec: { ...joined.spec, elements: joined.spec.elements.map((el) => (el.id === joined.id ? { ...el, timing: source.timing } : el)) }, id: joined.id };
 }

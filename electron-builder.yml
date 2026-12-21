@@ -6,10 +6,130 @@ directories:
   output: release
   buildResources: build
 
-# Prisma loads a native engine and reads its schema and migrations from real folders, and the server
-# resolves its package root from package.json. Packing everything into app.asar would break all three.
-asar: false
+# App code is packed into app.asar. Everything that must be a real file on disk is unpacked next to it
+# (app.asar.unpacked): native engines, the Prisma CLI + schema + migrations that `prisma migrate deploy` reads
+# in a child process, and the update scripts. require() of an unpacked file inside the asar still works.
+asar: true
+asarUnpack:
+  # Native addons and libsql driver used by Electron and plain-Node helpers.
+  - "node_modules/**/*.node"
+  - "node_modules/@libsql/**"
+  - "node_modules/libsql/**"
+  - "node_modules/@neon-rs/**"
+  - "node_modules/async-mutex/**"
+  - "node_modules/detect-libc/**"
+  - "node_modules/js-base64/**"
+  - "node_modules/promise-limit/**"
+  - "node_modules/tslib/**"
+  - "node_modules/ws/**"
+  # Prisma client, engines, and CLI dependencies invoked by electron/migrate.cjs in plain Node mode.
+  - "node_modules/.prisma/**"
+  - "node_modules/@prisma/**"
+  - "node_modules/prisma/**"
+  - "node_modules/c12/**"
+  - "node_modules/effect/**"
+  - "node_modules/fast-check/**"
+  - "node_modules/get-port-please/**"
+  - "node_modules/graceful-fs/**"
+  - "node_modules/jiti/**"
+  - "node_modules/pathe/**"
+  - "node_modules/proper-lockfile/**"
+  - "node_modules/pure-rand/**"
+  - "node_modules/remeda/**"
+  - "node_modules/retry/**"
+  - "node_modules/signal-exit/**"
+  - "node_modules/valibot/**"
+  - "node_modules/zeptomatch/**"
+  # External MCP server (dist-server/mcp/**) runtime dependencies loaded by plain Node.
+  - "node_modules/animejs/**"
+  - "node_modules/fflate/**"
+  - "node_modules/saxes/**"
+  - "node_modules/xmlchars/**"
+  - "node_modules/express/**"
+  - "node_modules/accepts/**"
+  - "node_modules/array-flatten/**"
+  - "node_modules/body-parser/**"
+  - "node_modules/bytes/**"
+  - "node_modules/call-bind-apply-helpers/**"
+  - "node_modules/call-bound/**"
+  - "node_modules/content-disposition/**"
+  - "node_modules/content-type/**"
+  - "node_modules/cookie/**"
+  - "node_modules/cookie-signature/**"
+  - "node_modules/debug/**"
+  - "node_modules/depd/**"
+  - "node_modules/destroy/**"
+  - "node_modules/dunder-proto/**"
+  - "node_modules/ee-first/**"
+  - "node_modules/encodeurl/**"
+  - "node_modules/es-define-property/**"
+  - "node_modules/es-errors/**"
+  - "node_modules/es-object-atoms/**"
+  - "node_modules/escape-html/**"
+  - "node_modules/etag/**"
+  - "node_modules/finalhandler/**"
+  - "node_modules/forwarded/**"
+  - "node_modules/fresh/**"
+  - "node_modules/function-bind/**"
+  - "node_modules/get-intrinsic/**"
+  - "node_modules/get-proto/**"
+  - "node_modules/gopd/**"
+  - "node_modules/has-symbols/**"
+  - "node_modules/hasown/**"
+  - "node_modules/http-errors/**"
+  - "node_modules/iconv-lite/**"
+  - "node_modules/inherits/**"
+  - "node_modules/ipaddr.js/**"
+  - "node_modules/math-intrinsics/**"
+  - "node_modules/media-typer/**"
+  - "node_modules/merge-descriptors/**"
+  - "node_modules/methods/**"
+  - "node_modules/mime/**"
+  - "node_modules/mime-db/**"
+  - "node_modules/mime-types/**"
+  - "node_modules/ms/**"
+  - "node_modules/negotiator/**"
+  - "node_modules/object-inspect/**"
+  - "node_modules/on-finished/**"
+  - "node_modules/parseurl/**"
+  - "node_modules/path-to-regexp/**"
+  - "node_modules/proxy-addr/**"
+  - "node_modules/qs/**"
+  - "node_modules/range-parser/**"
+  - "node_modules/raw-body/**"
+  - "node_modules/safe-buffer/**"
+  - "node_modules/safer-buffer/**"
+  - "node_modules/send/**"
+  - "node_modules/serve-static/**"
+  - "node_modules/setprototypeof/**"
+  - "node_modules/side-channel/**"
+  - "node_modules/side-channel-list/**"
+  - "node_modules/side-channel-map/**"
+  - "node_modules/side-channel-weakmap/**"
+  - "node_modules/statuses/**"
+  - "node_modules/toidentifier/**"
+  - "node_modules/type-is/**"
+  - "node_modules/unpipe/**"
+  - "node_modules/utils-merge/**"
+  - "node_modules/vary/**"
+  - prisma/**
+  - prisma.config.ts
+  - package.json
+  - scripts/update/**
+  - scripts/writeFileAtomic.cjs
+  # Run by the Windows uninstaller with the app in plain Node mode, which reads it from disk.
+  - electron/uninstallHelper.cjs
+  - electron/migrate.cjs
+  - electron/serverStop.cjs
+  - electron/dataBackup.cjs
+  # Started by other AI apps (Claude Code, Cursor...) as plain Node, which cannot import an ES module from the archive.
+  - dist-server/mcp/**
 npmRebuild: false
+
+# Ship only the Chromium locales the app supports (the other ~53 locales add ~7.8 MB).
+electronLanguages:
+  - en-US
+  - he
 
 files:
   - electron/**
@@ -18,6 +138,10 @@ files:
   - config/**
   - locales/**
   - prisma/schema.prisma
+  # Prisma 7 reads the database location from this config; the CLI (migrate deploy) runs from the package root.
+  - prisma.config.ts
+  - prisma/databaseUrl.cjs
+  - prisma/databaseLease.cjs
   - prisma/migrations/**
   # Loaded at server start by server/update/updateModule.ts and routes/updateStatus.ts.
   - scripts/update/**
@@ -31,6 +155,21 @@ files:
       - "**/*"
       - "!**/*.tmp*"
   - "!**/*.map"
+  # Optional pdfjs-dist dependency for rendering pages to images; the server only extracts text (~60 MB on Linux).
+  - "!node_modules/@napi-rs{,/**}"
+  # Renderer bundles pdfjs-dist via Vite into dist/assets; server uses pdfjs-dist/legacy/build/pdf.mjs + legacy worker/assets.
+  - "!node_modules/pdfjs-dist/web{,/**}"
+  - "!node_modules/pdfjs-dist/build{,/**}"
+  # The app only uses SQLite, and @prisma/client loads the native library engine from .prisma/client,
+  # so the wasm engines for other databases are never read (~45 MB).
+  - "!node_modules/@prisma/client/runtime/query_{compiler,engine}_bg.{postgresql,mysql,sqlserver,cockroachdb}.*"
+  # Prisma 7 also ships fast and small variants (including embedded WASM modules).
+  - "!node_modules/@prisma/client/runtime/query_compiler_{fast,small}_bg.{postgresql,mysql,sqlserver,cockroachdb}.*"
+  - "!node_modules/prisma/build/query_{compiler,engine}_bg.{postgresql,mysql,sqlserver,cockroachdb}.wasm"
+  # Two extra copies of the query engine. The client uses the one in .prisma/client and
+  # `prisma migrate deploy` only needs the schema engine, so these are never loaded (~35 MB).
+  - "!node_modules/prisma/*query_engine-*"
+  - "!node_modules/@prisma/engines/*query_engine-*"
 
 publish:
   provider: github
@@ -45,12 +184,21 @@ win:
   icon: build/icon.png
 
 nsis:
-  oneClick: true
+  # A guided (not one-click) installer, so uninstalling shows its options, every step and a summary.
+  # build/installer.nsh keeps it per-user and adds the uninstall options page.
+  oneClick: false
+  installerLanguages: [en_US, he_IL]
+  displayLanguageSelector: true
+  # Copy the app archive directly during extraction and retain differential updates.
+  differentialPackage: store-asar
   perMachine: false
+  allowToChangeInstallationDirectory: false
   createDesktopShortcut: true
   createStartMenuShortcut: true
   runAfterFinish: true
   deleteAppDataOnUninstall: false
+  # Runs the explicit migration step and adds the uninstall backup and cleanup options.
+  include: build/installer.nsh
   artifactName: StudyTs-Setup-${version}-${arch}.${ext}
 
 portable:

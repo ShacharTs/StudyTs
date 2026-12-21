@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { UpdateStatusResponse } from './useUpdateStatus';
+import type { UpdateStatusResponse } from './updateStatusTypes';
 
 const RELEASES_PAGE = 'https://github.com/ShacharTs/StudyTs/releases';
 
@@ -11,14 +11,17 @@ function toLatest(desktop: DesktopUpdateState): UpdateStatusResponse['latest'] {
   return { version: desktop.version, tag, pageUrl: `${RELEASES_PAGE}/tag/${tag}`, notes: desktop.notes ?? '' };
 }
 
+function statusOf(desktop: DesktopUpdateState, hasLatest: boolean): UpdateStatusResponse['status'] {
+  if (desktop.phase === 'error') return 'error';
+  if (desktop.noInstaller) return 'no-releases';
+  return hasLatest ? 'available' : 'up-to-date';
+}
+
 // Maps the installer's updater state onto the shape the update banner and settings tab already render.
 export function toUpdateStatus(desktop: DesktopUpdateState, skippedVersion?: string): UpdateStatusResponse {
   const latest = toLatest(desktop);
-  let status: UpdateStatusResponse['status'] = latest ? 'available' : 'up-to-date';
-  if (desktop.phase === 'error') status = 'error';
-  else if (desktop.noInstaller) status = 'no-releases';
   return {
-    status,
+    status: statusOf(desktop, Boolean(latest)),
     currentVersion: desktop.currentVersion,
     mode: 'desktop',
     skippedVersion,

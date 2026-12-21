@@ -1,0 +1,8 @@
+[mcp_servers.studyts]
+command = "C:\\Users\\YOUR_NAME\\AppData\\Local\\Programs\\StudyTs\\StudyTs.exe"
+args = ["C:\\Users\\YOUR_NAME\\AppData\\Local\\Programs\\StudyTs\\resources\\app.asar.unpacked\\dist-server\\mcp\\servers\\studyTsServer.mjs"]
+
+[mcp_servers.studyts.env]
+ELECTRON_RUN_AS_NODE = "1"
+STUDYTS_HOME = "C:\\Users\\YOUR_NAME\\AppData\\Roaming\\StudyTs"
+DATABASE_URL = "file:C:/Users/YOUR_NAME/AppData/Roaming/StudyTs/studyts.db"

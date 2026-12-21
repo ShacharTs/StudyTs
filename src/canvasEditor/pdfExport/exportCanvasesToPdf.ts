@@ -1,5 +1,5 @@
 import { flushAllSaves } from '../saving/sceneSaving';
-import type { ExportSection } from './exportPlan';
+import type { ExportFile, ExportSection } from './exportPlan';
 import { renderScenePages } from './renderScenePages';
 import { printSheet, type SheetPart } from './printSheet';
 
@@ -13,13 +13,21 @@ export interface PdfExportResult {
 
 function dividerFor(section: ExportSection, size: { width: string; height: string }): SheetPart {
   if (section.kind === 'cover') return { kind: 'divider', variant: 'cover', title: section.title, subtitle: section.subtitle, ...size };
-  return { kind: 'divider', variant: section.kind, title: section.title, kicker: section.kicker, ...size };
+  return { kind: 'divider', variant: section.kind === 'files' ? 'topic' : section.kind, title: section.title, kicker: section.kicker, ...size };
 }
 
-/** A topic's divider takes its first page's paper size, so the printout does not mix sheet sizes. */
+// A topic's divider takes its first page's paper size, so the printout does not mix sheet sizes.
 function sizeOf(pages: HTMLElement[]): { width: string; height: string } {
   const first = pages[0];
   return first?.style.width ? { width: first.style.width, height: first.style.height } : A4_PORTRAIT;
+}
+
+type FileRenderer = (files: ExportFile[]) => Promise<HTMLElement[]>;
+
+// The pages of one topic: a canvas rendered with the editor's page components, or a lesson's attached files.
+async function pagesOf(section: Extract<ExportSection, { kind: 'topic' | 'files' }>, renderFiles?: FileRenderer): Promise<HTMLElement[]> {
+  if (section.kind === 'topic') return renderScenePages(section.sceneId);
+  return renderFiles ? renderFiles(section.files) : [];
 }
 
 /**
@@ -29,22 +37,22 @@ function sizeOf(pages: HTMLElement[]): { width: string; height: string } {
  */
 export async function exportCanvasesToPdf(
   sections: ExportSection[],
-  options: { title?: string; onProgress?: (done: number, total: number) => void } = {},
+  options: { title?: string; onProgress?: (done: number, total: number) => void; renderFiles?: FileRenderer } = {},
 ): Promise<PdfExportResult> {
-  const { title, onProgress } = options;
+  const { title, onProgress, renderFiles } = options;
   await flushAllSaves();
-  const total = sections.filter((section) => section.kind === 'topic').length;
+  const total = sections.filter((section) => section.kind === 'topic' || section.kind === 'files').length;
   const parts: SheetPart[] = [];
   const failed: string[] = [];
   let done = 0;
 
   for (const section of sections) {
-    if (section.kind !== 'topic') {
+    if (section.kind !== 'topic' && section.kind !== 'files') {
       parts.push(dividerFor(section, A4_PORTRAIT));
       continue;
     }
     try {
-      const pages = await renderScenePages(section.sceneId);
+      const pages = await pagesOf(section, renderFiles);
       parts.push(dividerFor(section, sizeOf(pages)), ...pages.map((element): SheetPart => ({ kind: 'page', element })));
     } catch {
       failed.push(section.title);

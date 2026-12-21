@@ -36,7 +36,7 @@ const SALT_LENGTH = 32;
 const PBKDF2_ITERATIONS = 100_000;
 const PBKDF2_DIGEST = 'sha256';
 
-export function deriveKey(passphrase: string, salt: Buffer): Buffer {
+function deriveKey(passphrase: string, salt: Buffer): Buffer {
   return crypto.pbkdf2Sync(passphrase, salt, PBKDF2_ITERATIONS, KEY_LENGTH, PBKDF2_DIGEST);
 }
 
@@ -61,6 +61,9 @@ export function encryptPayload(data: DecryptedVault, passphrase: string): string
   return JSON.stringify(payload, null, 2);
 }
 
+const hasCryptoFields = (payload: EncryptedVaultPayload): boolean =>
+  Boolean(payload.iv && payload.authTag && payload.salt && payload.ciphertext);
+
 export function decryptPayload(encryptedJson: string, passphrase: string): DecryptedVault {
   let payload: EncryptedVaultPayload;
   try {
@@ -69,7 +72,7 @@ export function decryptPayload(encryptedJson: string, passphrase: string): Decry
     throw new Error('Invalid vault file format: malformed JSON');
   }
 
-  if (payload.version !== 1 || !payload.iv || !payload.authTag || !payload.salt || !payload.ciphertext) {
+  if (payload.version !== 1 || !hasCryptoFields(payload)) {
     throw new Error('Invalid vault payload: missing required cryptographic fields');
   }
 
@@ -139,9 +142,7 @@ export class VaultService {
     } catch (err) {
       this.inMemoryVault = {};
       this.isLoaded = true;
-      log.warn('Could not decrypt secrets vault on startup', {
-        error: err instanceof Error ? err.message : String(err),
-      });
+      log.warn('Could not decrypt secrets vault on startup', undefined, err);
       return false;
     }
   }

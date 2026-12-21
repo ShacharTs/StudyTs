@@ -1,16 +1,14 @@
 /**
  * Central CSS Aggregator.
- * Imports modularized domain stylesheets for design system, layout, topbar, sidebar, player, and animations.
+ * Imports modularized domain stylesheets for design system, layout and sidebar.
  */
 
 @import './styles/fonts.css';
 @import './styles/variables.css';
 @import './styles/vizTokens.css';
 @import './styles/base.css';
-@import './styles/animations.css';
-@import './styles/topbar.css';
 @import './styles/sidebar.css';
-@import './styles/player.css';
-/* Redesign token layer must come after every file it overrides (base.css, player.css). */
-@import './styles/tokens-v2.css';
-@import './styles/redesign-primitives.css';
+/* Design tokens must come after every file it overrides (base.css). */
+@import './styles/designTokens.css';
+@import './styles/designNext.css';
+@import './styles/sharedControls.css';

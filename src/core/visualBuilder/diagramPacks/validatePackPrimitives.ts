@@ -1,10 +1,8 @@
 import { FALLBACK_LANGUAGE, LANGUAGE_CODE_PATTERN } from '../../shared/languageDefaults';
 import { PACK_ID_PATTERN, PACK_LIMITS, type StylePackIssue, type PackIssueCode } from './stylePackFormat';
+import { isRecord } from '../../shared/valueHelpers';
 
 export const packIssue = (path: string, code: PackIssueCode, message: string): StylePackIssue => ({ path, code, message });
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export function checkUnknownFields(value: Record<string, unknown>, allowed: readonly string[], path: string): StylePackIssue[] {
   return Object.keys(value)
@@ -29,14 +27,14 @@ export function checkLabelText(value: unknown, path: string, maxChars: number = 
   return valid ? [] : [packIssue(path, 'bad-label', `text must be 1 to ${maxChars} characters with no angle brackets or control characters`)];
 }
 
-export function checkLocalizedLabel(value: unknown, path: string): StylePackIssue[] {
+export function checkLocalizedLabel(value: unknown, path: string, maxChars: number = PACK_LIMITS.labelChars): StylePackIssue[] {
   if (!isRecord(value)) return [packIssue(path, 'bad-label', 'label must be an object with an en text')];
   const languages = Object.keys(value).filter((key) => LANGUAGE_CODE_PATTERN.test(key));
   const translationIssues = languages.filter((code) => code !== FALLBACK_LANGUAGE && value[code] !== undefined)
-    .flatMap((code) => checkLabelText(value[code], `${path}.${code}`));
+    .flatMap((code) => checkLabelText(value[code], `${path}.${code}`, maxChars));
   return [
     ...checkUnknownFields(value, languages, path),
-    ...checkLabelText(value[FALLBACK_LANGUAGE], `${path}.${FALLBACK_LANGUAGE}`),
+    ...checkLabelText(value[FALLBACK_LANGUAGE], `${path}.${FALLBACK_LANGUAGE}`, maxChars),
     ...translationIssues,
   ];
 }

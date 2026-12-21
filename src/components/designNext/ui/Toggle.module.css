@@ -1,0 +1,52 @@
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  width: 28px;
+  height: 16px;
+  padding: 0 2px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-full);
+  background: var(--color-surface-4);
+  cursor: pointer;
+  transition: background var(--motion-color), border-color var(--motion-color);
+}
+
+.knob {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-ink-muted);
+  transition: transform var(--motion-color), background var(--motion-color);
+}
+
+.toggle[aria-checked='true'] {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.toggle[aria-checked='true'] .knob {
+  background: var(--color-on-primary);
+  transform: translateX(12px);
+}
+
+:global([dir='rtl']) .toggle[aria-checked='true'] .knob {
+  transform: translateX(-12px);
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+.toggle:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle,
+  .knob {
+    transition: none;
+  }
+}

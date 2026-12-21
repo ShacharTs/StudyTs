@@ -1,6 +1,6 @@
-// src/core/validation/topicJsonSchema.ts
 import { type LocalizedValue, isLocalizedValue } from '../../i18n/localizedValue';
 import { CanvasScene } from '../types/canvasScene';
+import { isRecord } from '../shared/valueHelpers';
 
 interface CatalogWeekTopicJson {
   id: string;
@@ -16,15 +16,11 @@ interface CatalogWeekJson {
 
 type CourseCatalogJson = Record<string, CatalogWeekJson>;
 
-function isObject(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
 export function validateCatalogJson(raw: unknown): { valid: boolean; error?: string; catalog?: CourseCatalogJson } {
-  if (!isObject(raw)) return { valid: false, error: 'Catalog must be an object keyed by weekKey' };
+  if (!isRecord(raw)) return { valid: false, error: 'Catalog must be an object keyed by weekKey' };
 
   for (const [weekKey, week] of Object.entries(raw)) {
-    if (!isObject(week)) return { valid: false, error: `Week "${weekKey}" is not an object` };
+    if (!isRecord(week)) return { valid: false, error: `Week "${weekKey}" is not an object` };
     if (!isLocalizedValue(week.title)) return { valid: false, error: `Week "${weekKey}" has invalid title` };
     if (!Array.isArray(week.lectures) || !Array.isArray(week.practice)) {
       return { valid: false, error: `Week "${weekKey}" missing lectures or practice array` };
@@ -35,7 +31,7 @@ export function validateCatalogJson(raw: unknown): { valid: boolean; error?: str
 }
 
 export function validateSceneJson(raw: unknown): { valid: boolean; error?: string; scene?: CanvasScene } {
-  if (!isObject(raw)) return { valid: false, error: 'Scene must be an object' };
+  if (!isRecord(raw)) return { valid: false, error: 'Scene must be an object' };
   if (typeof raw.id !== 'string') return { valid: false, error: 'Scene missing string id' };
   if (!Array.isArray(raw.blocks)) return { valid: false, error: 'Scene missing blocks array' };
 
@@ -46,14 +42,18 @@ export function validateSceneJson(raw: unknown): { valid: boolean; error?: strin
     }
   }
 
-  return { valid: true, scene: raw as unknown as CanvasScene };
-}
-
-export function validateModelJson(raw: unknown): { valid: boolean; error?: string; model?: unknown } {
-  if (Array.isArray(raw)) return { valid: true, model: raw };
-  if (isObject(raw)) {
-    if ('steps' in raw && Array.isArray(raw.steps)) return { valid: true, model: raw };
-    return { valid: true, model: raw };
+  if ('pages' in raw && raw.pages !== undefined) {
+    if (!Array.isArray(raw.pages)) return { valid: false, error: 'Scene pages must be an array' };
+    for (let i = 0; i < raw.pages.length; i++) {
+      const page = raw.pages[i];
+      if (!isRecord(page)) return { valid: false, error: `Page ${i} must be an object` };
+      if (page.body !== undefined) {
+        if (!isRecord(page.body) || page.body.type !== 'doc') {
+          return { valid: false, error: `Page ${i} body must be a TipTap doc object ({ type: "doc", ... })` };
+        }
+      }
+    }
   }
-  return { valid: false, error: 'Model must be an array of steps or an object' };
+
+  return { valid: true, scene: raw as unknown as CanvasScene };
 }

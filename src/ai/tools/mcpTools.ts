@@ -1,4 +1,5 @@
 import type { AiTool } from '@core/shared/aiTypes';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 interface RawMcpTool {
   name: string;
@@ -8,12 +9,17 @@ interface RawMcpTool {
   serverName: string;
 }
 
+// A reply with no content type is read as JSON; a reply labelled as anything else is not.
+function isJsonOrUnlabelled(res: Response): boolean {
+  const contentType = res.headers?.get?.('content-type') || '';
+  return !contentType || contentType.includes('application/json');
+}
+
+// The server already leaves out the built-in authoring tools (ASSISTANT_TOOL_NAMES in server/mcp/builtInServer.ts).
 export async function fetchActiveMcpTools(fetchFn: typeof fetch = fetch): Promise<AiTool[]> {
   try {
     const res = await fetchFn('/api/mcp/tools');
-    if (!res.ok) return [];
-    const contentType = res.headers?.get?.('content-type') || '';
-    if (contentType && !contentType.includes('application/json')) return [];
+    if (!res.ok || !isJsonOrUnlabelled(res)) return [];
 
     const data = (await res.json()) as { tools?: RawMcpTool[] };
     const rawTools = data.tools || [];
@@ -44,7 +50,7 @@ export async function executeMcpTool(
     if (parts.length < 3) {
       return { success: false, error: `Invalid MCP tool name format: '${toolName}'` };
     }
-    const serverId = parts[1];
+    const [, serverId] = parts;
     const actualToolName = parts.slice(2).join('__');
 
     const res = await fetchFn('/api/mcp/tools/call', {
@@ -53,8 +59,7 @@ export async function executeMcpTool(
       body: JSON.stringify({ serverId, toolName: actualToolName, args }),
     });
 
-    const contentType = res.headers?.get?.('content-type') || '';
-    if (contentType && !contentType.includes('application/json')) {
+    if (!isJsonOrUnlabelled(res)) {
       const text = await res.text();
       return { success: false, error: `Server returned non-JSON response: ${text.slice(0, 100)}` };
     }
@@ -65,6 +70,6 @@ export async function executeMcpTool(
     }
     return { success: true, data: data.result };
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    return { success: false, error: errorMessage(err) };
   }
 }

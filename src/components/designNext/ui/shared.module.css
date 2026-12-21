@@ -1,0 +1,93 @@
+/* Shared layout pieces that several primitives and screens compose, so each body is written once. */
+
+/* Title + hint stacked in a row that takes the free width. */
+.textStack {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Trailing buttons or controls at the end of a header or row. */
+.endControls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Figma IconTile sm: a 28px kind tile on surface-3 with a hairline. */
+.kindTile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-3);
+}
+
+/* Heading/Section text style. */
+.sectionTitle {
+  margin: 0;
+  color: var(--color-ink);
+  font: var(--type-heading-section);
+  letter-spacing: -0.2px;
+}
+
+/* Label/Micro Caps in the subtle ink, used for eyebrows above a title. */
+.eyebrow {
+  color: var(--color-ink-subtle);
+  font: var(--type-label-micro-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* GroupLabel (merged from GroupLabel.module.css) */
+.label {
+  margin: 0;
+  color: var(--color-ink-tertiary);
+  font: var(--type-label-micro-caps);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* KbdBadge (merged from KbdBadge.module.css) */
+.kbd {
+  padding: 0 5px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface-2);
+  color: var(--color-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+}
+
+/* SectionHeader (merged from SectionHeader.module.css) */
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 28px;
+}
+
+.title {
+  composes: sectionTitle;
+}
+
+.count {
+  color: var(--color-ink-tertiary);
+  font: var(--type-mono-meta);
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* TopicKindIcon (merged from TopicKindIcon.module.css) */
+.icon { display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.canvas { color: var(--kind-canvas); }
+.player { color: var(--kind-player); }

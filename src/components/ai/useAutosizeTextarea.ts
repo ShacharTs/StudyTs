@@ -1,4 +1,3 @@
-// src/components/ai/useAutosizeTextarea.ts
 import { useEffect, type RefObject } from 'react';
 import { COMPOSER_MAX_ROWS } from './chatLayoutConstants';
 

@@ -1,0 +1,129 @@
+.rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  flex-shrink: 0;
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-hairline);
+  background: var(--color-surface-1);
+  direction: ltr;
+}
+
+.leading,
+.counterGroup,
+.transport,
+.extra {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.counter {
+  line-height: 1;
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ticks {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* The mark stays thin; the button around it is taller so it is easy to hit. */
+.tick {
+  width: 20px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-block: 7px solid transparent;
+  border-radius: 2px;
+  background: var(--color-hairline-strong);
+  background-clip: padding-box;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: background var(--motion-color);
+}
+
+.dense .tick {
+  width: 8px;
+}
+
+.tickOn {
+  background: var(--color-primary);
+}
+
+.tick:hover {
+  background: var(--color-primary-hover);
+  background-clip: padding-box;
+}
+
+.tick:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 1px;
+}
+
+.icon,
+.text {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  height: 28px;
+  min-width: 28px;
+  padding-inline: var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-muted);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+
+.icon:hover:not(:disabled),
+.text:hover {
+  background: var(--state-hover);
+}
+
+.icon:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.icon:focus-visible,
+.text:focus-visible,
+.play:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+.play {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  cursor: pointer;
+}
+
+.play:hover {
+  background: var(--color-primary-fill-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tick {
+    transition: none;
+  }
+}

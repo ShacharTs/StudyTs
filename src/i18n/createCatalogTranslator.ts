@@ -1,6 +1,6 @@
 import { DEFAULT_LANGUAGE } from '../core/shared/languageDefaults';
 
-export type CatalogNode = string | { readonly [key: string]: CatalogNode };
+type CatalogNode = string | { readonly [key: string]: CatalogNode };
 export type Catalog = { readonly [key: string]: CatalogNode };
 
 function lookup(catalog: Catalog | undefined, key: string): string | undefined {

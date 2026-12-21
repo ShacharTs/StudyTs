@@ -1,0 +1,91 @@
+/* Toolbar trigger: the IconButton square (Figma 01.3 IconButton), with the picked colour as a bar under the icon. */
+.trigger {
+  composes: button from '../../components/designNext/ui/IconButton.module.css';
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+}
+
+/* The colour bar under a palette button's glyph: the picked colour, or an outline when none is set. */
+.bar {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+}
+
+.barNone {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--color-hairline);
+}
+
+/* Six columns fit the eleven cells (clear plus ten colours) in two rows. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(6, 22px);
+  gap: 4px;
+  padding: 8px;
+}
+
+.cell {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--color-hairline);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+/* Text swatches sit on the page paper, so the "A" shows as the text will on the page, black and white included. */
+.cellText {
+  background: var(--paper-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font: 600 13px/1 var(--font-sans, inherit);
+}
+
+.cellPicked {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 1px;
+}
+
+/* The clear cell is a white cell with a slash, the usual "no colour" mark. */
+.cellClear {
+  position: relative;
+  background: var(--color-surface-2);
+  overflow: hidden;
+}
+
+.cellClear::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top right, transparent calc(50% - 1px), var(--color-ink) 50%, transparent calc(50% + 1px));
+}
+
+/* Automatic text colour: the theme ink. */
+.cellAuto {
+  color: var(--color-ink);
+}
+
+/* RibbonPopover (merged from RibbonPopover.module.css) */
+/* Floating ribbon menu. Fixed and portalled, so it never takes space in the ribbon layout. */
+
+.popover {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  min-width: 140px;
+  max-height: min(60dvh, 320px);
+  overflow-y: auto;
+  padding: 4px;
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  box-shadow: var(--shadow-menu);
+}

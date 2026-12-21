@@ -42,15 +42,6 @@ export function pathSegments(d: string, dx = 0, dy = 0): PathSegment[] {
   return flattenPath(d, dx, dy).flatMap((line) => line.slice(1).map((point, i): PathSegment => [line[i].x, line[i].y, point.x, point.y]));
 }
 
-export function distanceToSegment(point: Point, [x1, y1, x2, y2]: PathSegment): number {
-  const vx = x2 - x1;
-  const vy = y2 - y1;
-  const lengthSquared = vx * vx + vy * vy;
-  const along = lengthSquared === 0 ? 0 : ((point.x - x1) * vx + (point.y - y1) * vy) / lengthSquared;
-  const t = Math.max(0, Math.min(1, along));
-  return Math.hypot(point.x - (x1 + t * vx), point.y - (y1 + t * vy));
-}
-
 export function pointAtFraction(points: Point[], fraction: number): Point {
   if (points.length < 2) return points[0] ?? { x: 0, y: 0 };
   const lengths = points.slice(1).map((point, i) => Math.hypot(point.x - points[i].x, point.y - points[i].y));

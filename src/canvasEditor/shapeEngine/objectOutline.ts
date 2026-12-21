@@ -14,7 +14,7 @@ const rotate = (p: Point, c: Point, deg: number): Point => {
 
 const centre = (o: SceneObject): Point => ({ x: o.x + o.w / 2, y: o.y + o.h / 2 });
 
-/** Object (page) space → the shape's own un-rotated space with its top-left at the origin. */
+// Object (page) space → the shape's own un-rotated space with its top-left at the origin.
 function toLocal(o: SceneObject, p: Point): Point {
   const q = rotate(p, centre(o), -o.rotation);
   return { x: q.x - o.x, y: q.y - o.y };

@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'fs';
 import { join, resolve } from 'path';
 import type { LocalizedPair } from './catalogScanner';
 
-export const TOPIC_FILE_NAMES = {
+const TOPIC_FILE_NAMES = {
   SCENE_JSON: 'scene.json',
   MODEL_JSON: 'model.json',
   CONTENT_JSON: 'content.json',
@@ -50,15 +50,15 @@ export function safeReadJson(filePath: string, label: string, allowedBaseDir?: s
   }
 }
 
-export async function loadScene(topicDir: string, courseId: string, topicId: string, baseDataDir?: string): Promise<unknown> {
+async function loadScene(topicDir: string, courseId: string, topicId: string, baseDataDir?: string): Promise<unknown> {
   return safeReadJson(join(topicDir, TOPIC_FILE_NAMES.SCENE_JSON), `scene for ${courseId}/${topicId}`, baseDataDir);
 }
 
-export async function loadModel(topicDir: string, courseId: string, topicId: string, baseDataDir?: string): Promise<unknown> {
+async function loadModel(topicDir: string, courseId: string, topicId: string, baseDataDir?: string): Promise<unknown> {
   return safeReadJson(join(topicDir, TOPIC_FILE_NAMES.MODEL_JSON), `model for ${courseId}/${topicId}`, baseDataDir);
 }
 
-export async function loadContent(topicDir: string, courseId: string, topicId: string, baseDataDir?: string): Promise<unknown> {
+async function loadContent(topicDir: string, courseId: string, topicId: string, baseDataDir?: string): Promise<unknown> {
   return safeReadJson(join(topicDir, TOPIC_FILE_NAMES.CONTENT_JSON), `content for ${courseId}/${topicId}`, baseDataDir);
 }
 
@@ -68,7 +68,7 @@ export function loadCatalogTopicMetadata(
   section: string,
   topicId: string,
   baseDataDir: string
-): { title?: LocalizedPair; description?: LocalizedPair } | null {
+): { title?: LocalizedPair; description?: LocalizedPair; attachments?: unknown[] } | null {
   const catalogPath = join(baseDataDir, courseId, TOPIC_FILE_NAMES.CATALOG_JSON);
   const catalog = safeReadJson(catalogPath, `catalog for ${courseId}`, baseDataDir) as Record<string, unknown> | null;
   if (!catalog || typeof catalog !== 'object') return null;
@@ -79,12 +79,14 @@ export function loadCatalogTopicMetadata(
   const items = week[section];
   if (!Array.isArray(items)) return null;
 
-  const found = items.find((item: { id?: string; title?: LocalizedPair; description?: LocalizedPair } | null) => item && item.id === topicId);
+  const found = items.find((item: { id?: string; title?: LocalizedPair; description?: LocalizedPair; attachments?: unknown } | null) => item && item.id === topicId);
   if (!found) return null;
 
   return {
     title: found.title,
     description: found.description,
+    // A file lesson's files list lives here, not in its folder.
+    ...(Array.isArray(found.attachments) ? { attachments: found.attachments } : {}),
   };
 }
 

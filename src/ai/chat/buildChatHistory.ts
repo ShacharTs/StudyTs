@@ -1,4 +1,3 @@
-// src/ai/chat/buildChatHistory.ts
 /** The messages for one chat turn: sealed system prompt (with app state and rules), history, then the user prompt. */
 import type { AiMessage } from '@core/shared/aiTypes';
 import { serializeAppContext } from '@ai/context/contextSerializer';
@@ -6,7 +5,7 @@ import { describeSelection } from '@ai/context/selectionSummary';
 import { buildSealedSystemPrompt } from '@ai/systemPrompt/immutableRules';
 import { useAppViewContextStore } from '../context/appViewContextStore';
 import type { AppViewContext } from '@core/shared/appViewContext';
-import type { TopicContent, CourseDefinitionAPI } from '../../core/courseDataLoader';
+import { loadTopicContent, type TopicContent, type CourseDefinitionAPI } from '../../core/courseDataLoader';
 
 export interface AttachedFile {
   name: string;
@@ -34,10 +33,18 @@ export interface ChatHistoryInput {
   viewContext?: AppViewContext | null;
 }
 
+// The open lecture is loaded once when it opens; an AI or editor save since then changed its blocks, so a canvas
+// lecture is read again for each turn. If that read fails, the copy from when it opened is used.
+async function currentTopicContent(topicContent: TopicContent | null | undefined, topicId?: string, courseId?: string) {
+  if (topicContent?.type !== 'canvas' || !topicId) return topicContent;
+  return loadTopicContent(topicId, courseId).catch(() => topicContent);
+}
+
 /** The messages for this turn: sealed system prompt (with app state and rules), history, then the user prompt. */
 export async function buildChatHistory(input: ChatHistoryInput): Promise<AiMessage[]> {
-  const { prompt, attachments, attachedFile, conversationHistory, activeCourseId, activeTopicId, topicContent, registry } = input;
+  const { prompt, attachments, attachedFile, conversationHistory, activeCourseId, activeTopicId, registry } = input;
   const files = attachments ?? (attachedFile ? [attachedFile] : []);
+  const topicContent = await currentTopicContent(input.topicContent, activeTopicId, activeCourseId);
   const serialized = serializeAppContext({ activeCourseId, activeTopicId, topicContent, registry, selection: describeSelection() });
   const viewContext = input.viewContext ?? useAppViewContextStore.getState().context;
   const systemMessage = buildSealedSystemPrompt({

@@ -2,9 +2,9 @@
 /**
  * STUDYTS — Start
  * Run: npm start
- * Builds the frontend if needed, then spawns the backend (which now also
- * serves the built frontend — see server/index.ts), waits for it to be
- * healthy, and opens a browser.
+ * Builds the frontend and the server bundle if they are stale, then runs the
+ * bundled backend (dist-server/index.mjs, the same file the desktop app runs),
+ * waits for it to be healthy, and opens a browser.
  */
 
 const { execSync, spawn, spawnSync } = require('child_process');
@@ -38,6 +38,43 @@ function run(cmd) {
   catch { return null; }
 }
 
+// Newest modification time under a file or folder (ms), 0 if missing. SQLite files are skipped
+// and a folder's own mtime is ignored: both change at runtime (database writes, journals), which
+// would rebuild on every start. Only files count, so deleting a source file does not trigger a rebuild.
+function newestMtime(target) {
+  if (/\.db(-journal|-wal|-shm|\.studyts-lock)?$/.test(target)) return 0;
+  let stat;
+  try { stat = fs.statSync(target); } catch { return 0; }
+  if (!stat.isDirectory()) return stat.mtimeMs;
+  let newest = 0;
+  for (const entry of fs.readdirSync(target)) {
+    newest = Math.max(newest, newestMtime(path.join(target, entry)));
+  }
+  return newest;
+}
+
+// True when the target file is missing or older than the newest of the given inputs (relative to ROOT).
+function isStale(target, inputs) {
+  const marker = path.join(ROOT, target);
+  if (!fs.existsSync(marker)) return true;
+  const builtAt = fs.statSync(marker).mtimeMs;
+  return inputs.some((p) => newestMtime(path.join(ROOT, p)) > builtAt);
+}
+
+// True when dist/index.html is missing or older than any input that vite bundles.
+function webBuildIsStale() {
+  const marker = path.join(ROOT, 'dist', 'index.html');
+  if (!fs.existsSync(marker)) return true;
+  const builtAt = fs.statSync(marker).mtimeMs;
+  const inputs = ['index.html', 'vite.config.ts', 'package.json', 'package-lock.json',
+    'src', 'public', 'locales', 'data', 'config', 'vite-plugins'];
+  return inputs.some((p) => newestMtime(path.join(ROOT, p)) > builtAt);
+}
+
+// The server bundle is built by esbuild from server/, src/ and prisma/ (see build:server).
+const SERVER_BUNDLE = 'dist-server/index.mjs';
+const SERVER_INPUTS = ['server', 'src', 'prisma', 'config', 'package.json', 'package-lock.json', 'tsconfig.json', 'data'];
+
 function openBrowser(url) {
   const cmd = PLATFORM === 'darwin' ? `open "${url}"`
     : PLATFORM === 'win32' ? `start "" "${url}"`
@@ -54,11 +91,11 @@ ${C.bold}${C.cyan}  ███████║   ██║   ╚██████
 ${C.bold}${C.cyan}  ╚══════╝   ╚═╝    ╚═════╝ ╚═════╝    ╚═╝      ╚═╝   ╚══════╝${C.reset}
 `);
 
-// Node gate: package.json engines is >=22.12 (jsdom 29 / tsx need it). run.bat installs Node
-// with winget when missing; this catches `npm start` on an old Node.
+// Node gate: package.json engines is >=22.12 (jsdom 29 / tsx need it). Catches an old Node on
+// every launcher (`studyts`, `studyts.cmd`, `npm start`).
 const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
 if (nodeMajor < 22 || (nodeMajor === 22 && nodeMinor < 12)) {
-  fail(`Node ${process.versions.node} is too old — StudyTS needs 22.12 or newer. Run run.bat (installs it) or get it from https://nodejs.org`);
+  fail(`Node ${process.versions.node} is too old — StudyTS needs 22.12 or newer. Install a current version from https://nodejs.org and try again`);
 }
 
 // Exit code meaning "relaunch me": the update was applied, or the UI asked for a restart.
@@ -108,22 +145,6 @@ if (!fs.existsSync(ENV_FILE) && fs.existsSync(ENV_EXAMPLE_FILE)) {
   info('Created .env from .env.example (first run).');
 }
 
-const DB_FILE = path.join(ROOT, 'prisma', 'studyts.db');
-const PRISMA_CLIENT_FILE = path.join(ROOT, 'node_modules', '.prisma', 'client', 'index.js');
-// A SQLite file with no tables is exactly one empty page (4096 bytes) — the file can
-// exist (created on first connection attempt) without migrations ever having run
-// against it, e.g. after an interrupted setup. Treat that as "not set up", not just
-// missing, so we don't skip `migrate deploy`/seed and serve a schema-less database.
-const dbIsEmpty = fs.existsSync(DB_FILE) && fs.statSync(DB_FILE).size <= 4096;
-if (!fs.existsSync(DB_FILE) || dbIsEmpty || !fs.existsSync(PRISMA_CLIENT_FILE)) {
-  info(fs.existsSync(DB_FILE) && !dbIsEmpty ? 'Prisma client missing, regenerating...' : 'Setting up (first run)...');
-  try {
-    execSync('npm run setup', { cwd: ROOT, stdio: 'inherit' });
-  } catch {
-    fail('Setup failed — see the error above. Common causes: missing/invalid DATABASE_URL in .env, or a blocked Prisma engine download (see README).');
-  }
-}
-
 // Refuse to spawn a second server on top of one already running — the backend retries
 // onto the next free port (7301→7304) instead of erroring, so a second `npm start` used
 // to silently produce two live processes each watching/writing data/, with .studyts.pid
@@ -139,32 +160,24 @@ if (fs.existsSync(PID_FILE)) {
 }
 
 info('Starting...');
-const built = run('npm run build');
-if (built === null) fail('Build failed. Run `npm run build` to see the error.');
+// Rebuild only what is stale: the web bundle when a web input changed, and the server bundle
+// when a server input changed. Type checking is in `npm run typecheck` and CI.
+if (webBuildIsStale()) {
+  const built = run('npm run build:web');
+  if (built === null) fail('Web build failed. Run `npm run build:web` to see the error.');
+}
+if (isStale(SERVER_BUNDLE, SERVER_INPUTS)) {
+  info('Building the server bundle...');
+  try { execSync('npm run build:server', { cwd: ROOT, stdio: 'inherit' }); }
+  catch { fail('Server build failed. Run `npm run build:server` to see the error.'); }
+}
 
-// Invoke tsx's own loader directly with `node`, instead of going through the
-// npx.cmd/cmd.exe/npx-cli.js chain (shell:true previously nested 9 process levels deep
-// on Windows — cmd -> npx-cli -> cmd -> tsx/cli.mjs -> node — which broke both `taskkill
-// /T` and Job Object kill-on-close from reliably reaching the real server process,
-// letting it survive as an orphan when the launching terminal closed). node is always a
-// real executable, so no shell is needed on either platform, and process.execPath
+// Run the bundled server with plain node, the same runtime the desktop app and `npx studyts` use.
+// node is always a real executable, so no shell is needed on either platform, and process.execPath
 // avoids re-resolving `node` off PATH.
-const serverEntry = path.join(ROOT, 'server', 'index.ts');
-// tsx's package.json restricts `exports`, so require.resolve('tsx/dist/...') is blocked —
-// resolve the package root via its always-exported package.json instead.
-const tsxDist = path.join(path.dirname(require.resolve('tsx/package.json')), 'dist');
 const server = spawn(
   process.execPath,
-  [
-    // The `tsx` CLI does NOT auto-load .env (verified 2026-09-24 — `npx tsx -e
-    // "console.log(process.env.DATABASE_URL)"` prints undefined); this comment
-    // previously claimed otherwise. Node's --env-file must be passed explicitly
-    // here (and was added to the "dev"/"server" npm scripts too, §38 follow-up).
-    '--env-file=.env',
-    '--require', path.join(tsxDist, 'preflight.cjs'),
-    '--import', require('url').pathToFileURL(path.join(tsxDist, 'loader.mjs')).href,
-    serverEntry,
-  ],
+  ['--env-file=.env', path.join(ROOT, SERVER_BUNDLE)],
   {
     cwd: ROOT,
     stdio: 'inherit',
@@ -180,7 +193,9 @@ const basePort = runtimePorts.apiPort;
 for (let i = 0; i < 20; i++) {
   for (const candidatePort of [basePort, basePort + 1, basePort + 2, basePort + 3]) {
     const h = run(`curl -s http://localhost:${candidatePort}/api/health`);
-    if (h && h.includes('ok')) { backendPort = candidatePort; break; }
+    try {
+      if (h && JSON.parse(h).pid === server.pid) { backendPort = candidatePort; break; }
+    } catch { /* The server may still be starting. */ }
   }
   if (backendPort) break;
   if (i === 19) warn('Taking longer than usual to start...');
@@ -188,10 +203,10 @@ for (let i = 0; i < 20; i++) {
 }
 
 const url = `http://localhost:${backendPort || basePort}`;
-openBrowser(url);
+if (backendPort) openBrowser(url);
 
 console.log('');
-ok(`Ready at ${C.bold}${link(url)}${C.reset}`);
+if (backendPort) ok(`Ready at ${C.bold}${link(url)}${C.reset}`);
 console.log(`  ${C.dim}Ctrl+C or close this window to stop${C.reset}`);
 console.log('');
 
@@ -217,5 +232,5 @@ server.on('exit', (code) => {
     const relaunch = spawnSync(process.execPath, [__filename], { stdio: 'inherit', env: process.env });
     process.exit(relaunch.status ?? 0);
   }
-  process.exit(0);
+  process.exit(code ?? 1);
 });

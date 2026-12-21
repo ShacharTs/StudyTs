@@ -3,51 +3,28 @@
   height: 100%;
   max-height: 100%;
   display: block;
-}
-
-/* Plain label: text and formulas drawn directly on the diagram, no box. */
-.math {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  color: inherit;
-  text-align: center;
-  font-size: var(--label-size, 1.15rem);
-  user-select: none;
-  pointer-events: none;
-  box-sizing: border-box;
-}
-
-/* A soft backing pill keeps labels readable where they sit on coloured, overlapping fills. */
-.math > * {
-  padding: 1px 9px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--bg-primary) 72%, transparent);
-  font-weight: var(--label-weight, 600);
-  text-shadow: none;
-}
-
-/* Explanation bubble: a flat card that sits beside the part of the diagram it talks about. */
-.bubble {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  width: 100%;
-  height: 100%;
-  padding: 0.6rem 1rem;
-  box-sizing: border-box;
-  overflow: hidden;
   color: var(--color-ink);
-  font-size: var(--fs-md);
-  line-height: 1.45;
-  background: var(--color-surface-2);
-  border: 1px solid var(--color-hairline);
-  border-inline-start: 4px solid var(--bubble-color, var(--accent, var(--color-primary)));
-  border-radius: 8px;
-  box-shadow: none;
-  user-select: none;
-  pointer-events: none;
+}
+
+.stage foreignObject {
+  overflow: visible;
+}
+
+.stage [data-visual-id] {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.math {
+  composes: math from '../visualClipPlayer/ElementText.module.css';
+}
+
+.bubble {
+  composes: bubble from '../visualClipPlayer/ElementText.module.css';
+}
+
+.stage .math,
+.stage .bubble {
+  font-size: inherit;
+  color: inherit;
 }

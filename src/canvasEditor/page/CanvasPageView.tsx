@@ -1,25 +1,49 @@
+import { memo } from 'react';
 import { useCanvasStore, pageSizeMm, pxToMm } from '@canvasStore';
 import { CanvasObjectFrame } from './CanvasObjectFrame';
 import { useMarquee } from '../interaction/useMarquee';
-import { MarqueeOverlay } from '../interaction/MarqueeOverlay';
 import { AlignmentGuidesOverlay } from '../interaction/AlignmentGuidesOverlay';
 import { DraftEdgeOverlay } from '../connectors/DraftEdgeOverlay';
 import { spawnAtPoint, startLineDraw } from '../interaction/drawTools';
 import { useContextMenu } from '../contextMenu/contextMenuStore';
 import { usePageDrop } from '../interaction/pageDropStore';
+import { PageBodySlot } from './body/PageBodySlot';
+import { focusPageBody } from './body/pageBodyEditors';
+import { useIsPagePreview } from './pagePreviewContext';
 import styles from './Page.module.css';
+import { cssVariables } from '@core/theme/cssVariables';
+import marqueeOverlayStyles from '../interaction/AlignmentGuidesOverlay.module.css';
+
+interface MarqueeOverlayProps {
+  rect: { x: number; y: number; w: number; h: number } | null;
+}
+
+function MarqueeOverlay({ rect }: MarqueeOverlayProps) {
+  if (!rect) return null;
+  return (
+    <div
+      className={marqueeOverlayStyles.marquee}
+      data-testid="marquee-overlay"
+      style={cssVariables({ '--x': `${rect.x}mm`, '--y': `${rect.y}mm`, '--w': `${rect.w}mm`, '--h': `${rect.h}mm` })}
+    />
+  );
+}
 
 interface PageProps {
   pageId: string;
   printClassName?: string;
+  // Print renders pass this: the on-screen page also carries a print class, so the class alone cannot mean read-only.
+  readOnly?: boolean;
   dataCurrentPage?: 'true' | 'false';
 }
 
-export function CanvasPageView({ pageId, printClassName, dataCurrentPage }: PageProps) {
+// Memoised: a page re-renders when its own props or the store slices it reads change, not when a sibling page does.
+export const CanvasPageView = memo(function CanvasPageView({ pageId, printClassName, dataCurrentPage, readOnly = false }: PageProps) {
   const page = useCanvasStore((state) => state.doc.pages.find((p) => p.id === pageId));
   const showGrid = useCanvasStore((state) => state.showGrid);
   const isDropTarget = usePageDrop((state) => state.targetPageId === pageId);
   const { marqueeRect, onPointerDown: onMarqueePointerDown } = useMarquee(pageId);
+  const isPreview = useIsPagePreview();
 
   if (!page) return null;
   const { w, h } = pageSizeMm(page.orientation, page.paperSize);
@@ -36,6 +60,10 @@ export function CanvasPageView({ pageId, printClassName, dataCurrentPage }: Page
     if (tool === 'hand') {
       return;
     }
+
+    // Clicking empty paper below the text continues the page body, as in a word processor.
+    // Deferred: the browser moves focus to the clicked paper after pointerdown, which would blur the body at once.
+    if (tool === 'pointer') window.setTimeout(() => focusPageBody(pageId), 0);
 
     if (tool === 'text' || tool === 'shape') {
       const pageEl = e.currentTarget as HTMLElement;
@@ -86,6 +114,7 @@ export function CanvasPageView({ pageId, printClassName, dataCurrentPage }: Page
       onContextMenu={handleContextMenu}
     >
       {showGrid && <div className={`${styles.grid} print-hide`} />}
+      <PageBodySlot pageId={page.id} margin={page.margin} editable={!isPreview && !readOnly} />
       <DraftEdgeOverlay pageId={page.id} />
       <MarqueeOverlay rect={marqueeRect} />
       <AlignmentGuidesOverlay pageId={page.id} />
@@ -94,4 +123,4 @@ export function CanvasPageView({ pageId, printClassName, dataCurrentPage }: Page
       ))}
     </div>
   );
-}
+});

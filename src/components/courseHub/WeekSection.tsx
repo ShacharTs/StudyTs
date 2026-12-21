@@ -1,43 +1,45 @@
-// src/components/courseHub/WeekSection.tsx
 /**
- * One week's lectures/practice grid for HomeDashboard. Owns only display +
- * hover controls; all POSTing and editor-panel state live in HomeDashboard.tsx
- * (same split as CourseHub.tsx / CourseCard.tsx).
+ * One week of the syllabus. Figma: 01.7 Course & Lobby / WeekGroupHeader + TopicRow (Course Hub B).
+ * A collapsible header (chevron, week code, title, counts, how many topics you opened, export) over dense topic rows.
+ * Owns only display and collapse; all POSTing and editor-panel state live in HomeDashboard.tsx.
  */
 
-import React from 'react';
-import { FileDown, Pencil, Trash2, Plus } from 'lucide-react';
-import { useTranslation, HUB_TEXT } from '@i18n';
+import React, { useState } from 'react';
+import { ChevronRight, FileDown, Pencil, Trash2, Plus } from 'lucide-react';
+import { useTranslation, HUB_TEXT, HOME_TEXT } from '@i18n';
 import type { WeekSectionViewModel, TopicCardViewModel } from './topicCardViewModels';
 import type { WeekCatalogAPI, TopicCatalogEntry } from '../../core/courseDataLoader';
-import buttons from './courseHubButtons.module.css';
+import { EMPTY_PROGRESS, type SyllabusProgress } from '../designNext/hub/syllabusModel';
+import { Button, IconButton } from '../designNext/ui';
+import { TopicRow } from './TopicRow';
 import styles from './WeekSection.module.css';
-import { TopicCard } from './TopicCard';
-
-/** One labelled grid of topic cards (a week's lectures, or its practice) with its edit-mode add button. */
 
 type Topic = TopicCatalogEntry | TopicCardViewModel;
+type Section = 'lectures' | 'practice';
 
 interface TopicGroupProps {
   topics: Topic[];
-  addLabel: string;
   editMode: boolean;
   confirmingDeleteTopicId: string | null;
+  progress: SyllabusProgress;
   onSelectTopic: (topicId: string) => void;
-  onAddTopic: (section: 'lectures' | 'practice') => void;
+  onAddTopic: (section: Section) => void;
   onEditTopic: (topic: Topic) => void;
   onDeleteTopicClick: (e: React.MouseEvent, topicId: string) => void;
   /** Topic order is per section, so a topic only moves among the ids of its own section. */
   sectionIds: string[][];
   onMoveTopic?: (topicId: string, section: Section, toIndex: number) => void;
   resolveLocalized: (value?: unknown) => string;
+  /** Which section the edit-mode add button creates in. */
+  section?: Section;
 }
 
-type Section = 'lectures' | 'practice';
+const numberOf = (section: Section, index: number) => (section === 'practice' ? `P${index + 1}` : String(index + 1).padStart(2, '0'));
 
 function TopicGroup(props: TopicGroupProps) {
-  const { topics, addLabel, editMode, onAddTopic, sectionIds, onMoveTopic } = props;
-  const [draggingId, setDraggingId] = React.useState<string | null>(null);
+  const { topics, editMode, onAddTopic, sectionIds, onMoveTopic, progress, section = 'lectures' } = props;
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const { val } = useTranslation();
   if (topics.length === 0 && !editMode) return null;
 
   const sectionOf = (topicId: string) => sectionIds.findIndex((ids) => ids.includes(topicId));
@@ -46,41 +48,82 @@ function TopicGroup(props: TopicGroupProps) {
     if (sectionIndex < 0 || sectionIndex !== sectionOf(toId) || topicId === toId) return;
     onMoveTopic?.(topicId, sectionIndex === 0 ? 'lectures' : 'practice', sectionIds[sectionIndex].indexOf(toId));
   };
-  const dragProps = (topicId: string): React.HTMLAttributes<HTMLDivElement> =>
-    editMode
-      ? {
-          draggable: true,
-          onDragStart: () => setDraggingId(topicId),
-          onDragEnd: () => setDraggingId(null),
-          onDragOver: (e) => e.preventDefault(),
-          onDrop: () => draggingId && moveTo(draggingId, topicId),
-        }
-      : {};
+  const dragProps = (topicId: string): React.HTMLAttributes<HTMLDivElement> => ({
+    draggable: true,
+    onDragStart: () => setDraggingId(topicId),
+    onDragEnd: () => setDraggingId(null),
+    onDragOver: (e) => e.preventDefault(),
+    onDrop: () => draggingId && moveTo(draggingId, topicId),
+  });
 
   return (
-    <div>
+    <div className={styles.rows}>
+      {topics.map((topic, index) => (
+        <TopicRow
+          key={topic.id}
+          topic={topic}
+          number={numberOf(section, index)}
+          progress={progress.topics[topic.id]}
+          current={progress.currentTopicId === topic.id}
+          editMode={editMode}
+          confirmingDelete={props.confirmingDeleteTopicId === topic.id}
+          onSelect={() => props.onSelectTopic(topic.id)}
+          onEditClick={() => props.onEditTopic(topic)}
+          onDeleteClick={(e) => props.onDeleteTopicClick(e, topic.id)}
+          dragProps={editMode ? dragProps(topic.id) : undefined}
+          resolveLocalized={props.resolveLocalized}
+        />
+      ))}
       {editMode && (
-        <div className={styles.groupHeader}>
-          <button type="button" onClick={() => onAddTopic('lectures')} className={buttons.secondary}>
-            <Plus size={14} /> {addLabel}
-          </button>
+        // Lectures and practice get separate labels so the user can tell which list a button fills.
+        <button type="button" onClick={() => onAddTopic(section)} className={styles.addLesson}>
+          <Plus size={14} aria-hidden="true" /> {val(section === 'practice' ? HUB_TEXT.addPracticeButton : HUB_TEXT.addLessonButton)}
+        </button>
+      )}
+    </div>
+  );
+}
+
+type GroupShared = Omit<TopicGroupProps, 'topics' | 'section'>;
+
+// Lectures first, then practice in its own labelled group numbered P1.., matching the sidebar.
+function SplitTopics({ weekData, groupProps }: { weekData: WeekSectionViewModel | WeekCatalogAPI; groupProps: GroupShared }) {
+  const { val } = useTranslation();
+  const showPractice = weekData.practice.length > 0;
+  return (
+    <>
+      <TopicGroup topics={weekData.lectures} {...groupProps} />
+      {showPractice && (
+        <div className={styles.practiceGroup} data-practice-group>
+          <div className={styles.practiceLabel}>{val(HOME_TEXT.practice)}</div>
+          <TopicGroup topics={weekData.practice} section="practice" {...groupProps} />
         </div>
       )}
-      <div className={styles.grid}>
-        {topics.map((topic) => (
-          <TopicCard
-            key={topic.id}
-            topic={topic}
-            editMode={editMode}
-            confirmingDelete={props.confirmingDeleteTopicId === topic.id}
-            onSelect={() => props.onSelectTopic(topic.id)}
-            onEditClick={() => props.onEditTopic(topic)}
-            onDeleteClick={(e) => props.onDeleteTopicClick(e, topic.id)}
-            dragProps={dragProps(topic.id)}
-            resolveLocalized={props.resolveLocalized}
-          />
-        ))}
-      </div>
+    </>
+  );
+}
+
+interface WeekActionsProps {
+  editMode: boolean;
+  confirmingDeleteWeek: boolean;
+  onExportWeek?: () => void;
+  exportBusy?: boolean;
+  onEditWeek: () => void;
+  onDeleteWeekClick: (e: React.MouseEvent) => void;
+}
+
+function WeekActions({ editMode, confirmingDeleteWeek, onExportWeek, exportBusy, onEditWeek, onDeleteWeekClick }: WeekActionsProps) {
+  const { val } = useTranslation();
+  if (!editMode && !onExportWeek) return null;
+  return (
+    <div className={styles.actions}>
+      {onExportWeek && <IconButton icon={FileDown} label={val(HUB_TEXT.exportPdfWeek)} onClick={onExportWeek} disabled={exportBusy} />}
+      {editMode && <IconButton icon={Pencil} label={val(HUB_TEXT.editSection)} onClick={onEditWeek} />}
+      {editMode && (confirmingDeleteWeek ? (
+        <Button variant="danger" size="sm" onClick={onDeleteWeekClick}>{val(HUB_TEXT.confirmDelete)}</Button>
+      ) : (
+        <IconButton icon={Trash2} label={val(HUB_TEXT.deleteWeek)} onClick={onDeleteWeekClick} />
+      ))}
     </div>
   );
 }
@@ -88,86 +131,69 @@ function TopicGroup(props: TopicGroupProps) {
 interface WeekSectionProps {
   weekKey: string;
   weekData: WeekSectionViewModel | WeekCatalogAPI;
+  /** What you opened and how far you got, from the visit history. */
+  progress?: SyllabusProgress;
   editMode: boolean;
   confirmingDeleteWeek: boolean;
   confirmingDeleteTopicId: string | null;
-  addTopicLabel: string;
   onSelectTopic: (topicId: string) => void;
   onEditWeek: () => void;
   onDeleteWeekClick: (e: React.MouseEvent) => void;
-  onAddTopic: (section: 'lectures' | 'practice') => void;
-  onEditTopic: (topic: TopicCatalogEntry | TopicCardViewModel) => void;
+  onAddTopic: (section: Section) => void;
+  onEditTopic: (topic: Topic) => void;
   onDeleteTopicClick: (e: React.MouseEvent, topicId: string) => void;
-  onMoveTopic?: (topicId: string, section: 'lectures' | 'practice', toIndex: number) => void;
+  onMoveTopic?: (topicId: string, section: Section, toIndex: number) => void;
   /** Shows a PDF export button on the week header (also outside Edit Mode). */
   onExportWeek?: () => void;
   exportBusy?: boolean;
   resolveLocalized: (value?: unknown) => string;
 }
 
-export const WeekSection: React.FC<WeekSectionProps> = ({
-  weekKey,
-  weekData,
-  editMode,
-  confirmingDeleteWeek,
-  confirmingDeleteTopicId,
-  addTopicLabel,
-  onSelectTopic,
-  onEditWeek,
-  onDeleteWeekClick,
-  onAddTopic,
-  onEditTopic,
-  onDeleteTopicClick,
-  onMoveTopic,
-  onExportWeek,
-  exportBusy,
-  resolveLocalized,
-}) => {
+export const WeekSection: React.FC<WeekSectionProps> = (props) => {
+  const { weekKey, weekData, progress = EMPTY_PROGRESS, editMode, resolveLocalized } = props;
   const { val } = useTranslation();
-  const isEmpty = weekData.lectures.length === 0 && weekData.practice.length === 0;
-  const topics = [...weekData.lectures, ...weekData.practice];
-  const sectionIds = [weekData.lectures.map((t) => t.id), weekData.practice.map((t) => t.id)];
-  const groupProps = { editMode, confirmingDeleteTopicId, onSelectTopic, onAddTopic, onEditTopic, onDeleteTopicClick, onMoveTopic, sectionIds, resolveLocalized };
+  const [expanded, setExpanded] = useState(true);
+  const ids = [...weekData.lectures, ...weekData.practice].map((t) => t.id);
+  const isEmpty = ids.length === 0;
+  const open = expanded || editMode;
+  const bodyId = `week-body-${weekKey}`;
+  const groupProps: GroupShared = {
+    editMode, progress, resolveLocalized,
+    confirmingDeleteTopicId: props.confirmingDeleteTopicId,
+    onSelectTopic: props.onSelectTopic, onAddTopic: props.onAddTopic, onEditTopic: props.onEditTopic,
+    onDeleteTopicClick: props.onDeleteTopicClick, onMoveTopic: props.onMoveTopic,
+    sectionIds: [weekData.lectures.map((t) => t.id), weekData.practice.map((t) => t.id)],
+  };
 
   return (
-    <div key={weekKey} className={styles.week}>
+    <section className={styles.week}>
       <div className={styles.weekHeader}>
         <h3 className={styles.weekTitle}>
-          <span dir="auto" className={styles.isolate}>{resolveLocalized(weekData.title)}</span>
+          <button type="button" className={styles.toggle} aria-expanded={open} aria-controls={bodyId} onClick={() => setExpanded((v) => !v)} disabled={editMode}>
+            <ChevronRight className={styles.chevron} aria-hidden="true" />
+            {/* A long week name is cut by the counts on the right; hovering shows it whole. */}
+            <span dir="auto" className={styles.title} title={resolveLocalized(weekData.title)}>{resolveLocalized(weekData.title)}</span>
+          </button>
         </h3>
-        {(editMode || onExportWeek) && (
-          <div className={styles.actions}>
-            {onExportWeek && (
-              <button type="button" onClick={onExportWeek} disabled={exportBusy} className={buttons.icon} title={val(HUB_TEXT.exportPdfWeek)}>
-                <FileDown size={13} />
-              </button>
-            )}
-            {editMode && (
-              <>
-                <button type="button" onClick={onEditWeek} className={buttons.icon} title={val(HUB_TEXT.editSection)}>
-                  <Pencil size={13} />
-                </button>
-                <button
-                  type="button"
-                  onClick={onDeleteWeekClick}
-                  className={confirmingDeleteWeek ? buttons.danger : buttons.icon}
-                  title={val(HUB_TEXT.deleteSection)}
-                >
-                  {confirmingDeleteWeek ? <span className={styles.confirmText}>{val(HUB_TEXT.confirmDelete)}</span> : <Trash2 size={13} />}
-                </button>
-              </>
-            )}
-          </div>
-        )}
+        <span className={styles.counts}>
+          {val(HUB_TEXT.lobbyLectures).replace('{count}', String(weekData.lectures.length))}
+        </span>
+        <WeekActions
+          editMode={editMode}
+          confirmingDeleteWeek={props.confirmingDeleteWeek}
+          onExportWeek={props.onExportWeek}
+          exportBusy={props.exportBusy}
+          onEditWeek={props.onEditWeek}
+          onDeleteWeekClick={props.onDeleteWeekClick}
+        />
       </div>
 
-      {isEmpty && !editMode && (
-        <p className={styles.emptyHint}>
-          {val(HUB_TEXT.noTopicsYet)}
-        </p>
+      {open && (
+        <div id={bodyId} className={styles.body}>
+          {isEmpty && !editMode && <p className={styles.emptyHint}>{val(HUB_TEXT.noTopicsYet)}</p>}
+          <SplitTopics weekData={weekData} groupProps={groupProps} />
+        </div>
       )}
-
-      <TopicGroup topics={topics} addLabel={addTopicLabel} {...groupProps} />
-    </div>
+    </section>
   );
 };

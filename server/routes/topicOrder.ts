@@ -5,7 +5,7 @@ export type TopicMove = { direction?: unknown; toIndex?: unknown };
 /** Topics of one week section in display order; `id` breaks ties between rows that share a position. */
 export const bySectionOrder = [{ position: 'asc' }, { id: 'asc' }] as const;
 
-/** Where the topic at `from` ends up: an explicit `toIndex`, or one step up/down. Null when the request names neither. */
+// Where the topic at `from` ends up: an explicit `toIndex`, or one step up/down. Null when the request names neither.
 function targetIndex(move: TopicMove, from: number): number | null {
   if (move.direction === 'up') return from - 1;
   if (move.direction === 'down') return from + 1;

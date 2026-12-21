@@ -9,6 +9,9 @@ export function nextCardIndex(current: number, key: string, columns: number, rtl
   if (last < 0) return 0;
   if (key === 'Home') return 0;
   if (key === 'End') return last;
-  const step = (HORIZONTAL[key] ?? 0) * (rtl ? -1 : 1) + (VERTICAL[key] ?? 0) * Math.max(1, columns);
-  return Math.min(last, Math.max(0, current + step));
+  return Math.min(last, Math.max(0, current + stepOf(key, columns, rtl)));
+}
+
+function stepOf(key: string, columns: number, rtl: boolean): number {
+  return (HORIZONTAL[key] ?? 0) * (rtl ? -1 : 1) + (VERTICAL[key] ?? 0) * Math.max(1, columns);
 }

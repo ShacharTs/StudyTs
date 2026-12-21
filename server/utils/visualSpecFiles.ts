@@ -3,7 +3,7 @@
  * database row is missing. Writes go through writeTracked so the data/ watcher recognises them as our own and does
  * not reseed the database.
  */
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'fs';
 import { join } from 'path';
 import { writeTracked } from './fileSync.js';
 import { isVisualSpecKey } from '../../src/core/validation/visualSpec/visualSpecKey.js';
@@ -13,6 +13,8 @@ export interface VisualSpecFileStore {
   write(key: string, spec: unknown): void;
   read(key: string): { spec: unknown } | null;
   listKeys(): string[];
+  /** Deletes the file; a missing file is fine. */
+  remove(key: string): void;
 }
 
 export function createVisualSpecFileStore(directory: string): VisualSpecFileStore {
@@ -39,6 +41,9 @@ export function createVisualSpecFileStore(directory: string): VisualSpecFileStor
         .filter((name) => name.endsWith('.json'))
         .map((name) => name.slice(0, -'.json'.length))
         .filter(isVisualSpecKey);
+    },
+    remove(key) {
+      rmSync(pathFor(key), { force: true });
     },
   };
 }

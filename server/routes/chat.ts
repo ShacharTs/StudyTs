@@ -1,5 +1,5 @@
 /**
- * GET/PUT /api/chat-session
+ * GET/PUT/DELETE /api/chat-session
  * Persists the AI chat's display + provider message history across page reloads.
  * Single-user app — one fixed session row, no auth/multi-session concept.
  */
@@ -12,8 +12,8 @@ export const chatRouter = Router();
 
 const SESSION_ID = 'default';
 
-// Postgres text/JSONB columns reject the null character outright (error 22P05) — a garbled
-// AI response (seen once during a JSON-escaping failure) can contain one, so strip it before
+// A garbled AI response (seen once during a JSON-escaping failure) can contain the null
+// character, which breaks the stored JSON and the data/*.json export, so strip it before
 // every write rather than let one bad character crash the whole request.
 const NULL_CHAR = String.fromCharCode(0);
 

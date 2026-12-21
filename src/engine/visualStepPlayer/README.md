@@ -1,32 +1,19 @@
-# visualStepPlayer — data-driven SVG step engine on Anime.js v4
+# SVG step lessons with Anime.js
 
-```text
-VisualSpec (JSON-safe) -> VisualStepPlayer -> GenericSvgStage (SVG) -> one Anime.js timeline
-```
+Use `@engine/visualStepPlayer` for step playback. The course player chooses the renderer from the model shape. The shared `VisualSpec` type accepts both steps and timed clips.
 
-Public entry: `@engine/visualStepPlayer` (import from the folder, not from the files below).
+## Timing
 
-| File | What it is |
-|---|---|
-| `visualSpec.ts` | Re-exports the spec types from `src/core/types/visualSpec.ts` (`VisualSpec`, `VisualElementSpec`, `VisualStepSpec`, `VisualTweenSpec`, `VisualPipelineSpec`) |
-| `buildStepTimeline.ts` | The only place that calls Anime.js: one master timeline, one label and pause boundary per step |
-| `useStepTimeline.ts` | Hook: next step while resting plays; every other jump is an instant `seek` |
-| `GenericSvgStage.tsx` | Renders the step-0 state; elements are found by `data-visual-id`. Kinds: `ellipse circle rect path text math bubble` |
-| `PipelineBanner.tsx` | Reduction pipeline cards (numbered, optional `description` and `color`), driven by the step index |
-| `VisualStepPlayer.tsx` | Validation gate + stage + banner + the existing `useStepPlayerNav` / `StepPlayerControls` |
-| `index.ts` | Public exports, including the pure spec logic that lives in `src/core/visualSpec/` |
+A step's tweens use milliseconds relative to its start. The latest tween end or explicit duration sets its boundary. A narration-only step gets reading time. A static opening frame stays at zero until the first action. Lesson-wide tweens use absolute time and can span several navigation points.
 
-Pure spec logic (no React, usable by the server): `src/core/visualSpec/` — `visualSpecValidation.ts`, `visualSpecJson.ts` (`parseVisualSpecJson`, `checkVisualSpec`), `visualSpecKey.ts` (slug rule for saved specs), `visualSpecEdits.ts` (immutable edits used by the form editor).
+Author steps and lesson-wide tracks with native Anime.js tweens, keyframes, and SVG elements. The compact form uses milliseconds for duration and delay. The expanded track format uses seconds. A loop inside a step ends with that step. A top-level loop runs through the lesson.
 
-Rules that keep it honest:
-- Anime.js does all interpolation, seeking and pausing. No custom animation code anywhere else.
-- A `VisualSpec` is plain JSON: tween `params` are numbers and strings only. Editors write specs; they never animate.
-- Highlights tween `opacity` and a `currentColor` drop-shadow, not colours (Anime.js cannot interpolate `var(--token)` colours).
-- Tween targets are element ids matching `/^[A-Za-z][A-Za-z0-9_-]*$/` and a tween needs at least one target.
-- Demos are data, not code: `data/animejs/week01/lectures/*/model.json`.
+## Playback and export
 
-Authoring and storage live outside the engine: `src/components/visualAuthoring/` (page at `/visual-steps[/<key>]`, JSON and Form modes),
-`server/routes/visualSpecs.ts` (`/api/visual-specs`), table `VisualSpecDoc`, mirror files `data/_shared/visual-specs/<key>.json`.
-- A step with no tweens is a timed narration-only step (600 ms).
-- Specs may carry editor-only "builder" fields (shape, label parent, connector link, blocks); the player and validator ignore them.
-- `checkVisualSpecLayout` (core/validation) checks what each step shows: text clear of stroked shape outlines and lines, no overlapping text boxes (bubble-N / strip-N slots excepted), everything inside the viewBox. Every `data/animejs` model is tested against it.
+- `buildStepTimeline.ts` builds a single paused timeline. Each step gets a label and a stop.
+- `GenericSvgStage.tsx` draws the SVG. Targets are element ids with a letter first, followed by letters, digits, underscores or hyphens.
+- `useStepTimeline.ts` handles navigation, seeking, scrubbing and playback rate.
+- `StepLesson.tsx` connects the player to the drawer and saved position.
+- `exportStepVideo.ts` drives the same SVG and timeline with a deterministic frame schedule.
+
+Input validation and layout checks live in `src/core/validation/visualSpec/`. The in-app assistant and the MCP server use `src/core/aiTools/visualLectureSpec.ts` to produce the same lesson format. See the examples under `data/animejs/week01/lectures/`.

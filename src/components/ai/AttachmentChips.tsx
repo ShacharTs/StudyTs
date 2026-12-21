@@ -1,4 +1,3 @@
-// src/components/ai/AttachmentChips.tsx
 import { FileText, FileCode, Paperclip, AlertCircle } from 'lucide-react';
 import type { AiAttachment, AttachmentRejectionItem } from './useAiAttachments';
 import { getRejectionMessage } from './attachmentRejectionText';
@@ -57,7 +56,7 @@ export function AttachmentChips({
       ))}
 
       {rejections.map((rej) => {
-        const errorMsg = getRejectionMessage(val, rej.reason);
+        const errorMsg = rej.detail ?? getRejectionMessage(val, rej.reason);
         return (
           <div key={rej.id} className={styles.chipError} title={`${rej.name}: ${errorMsg}`}>
             <AlertCircle size={13} className={styles.errorIcon} />

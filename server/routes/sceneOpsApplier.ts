@@ -1,4 +1,4 @@
-import { validateBlocks, validateBlock } from '../../src/core/validation/blocks/index.js';
+import { validateBlocks, validateBlock } from '../../src/core/validation/blocks/validateBlocks.js';
 import type { ManualSceneOp, SceneNode } from '../../src/core/types/canvasScene.js';
 import { clampSize, type BlockRect, resolveNonOverlappingPosition } from '../../src/core/geometry/blockPlacement.js';
 import { fitBlockWidth, type TidyBlock } from '../../src/core/geometry/tidyLayout.js';
@@ -11,17 +11,21 @@ interface SceneMutationState {
   pages?: Record<string, unknown>[];
 }
 
+function firstPages(state: SceneMutationState): Record<string, unknown>[] {
+  return state.blocks.length > 0 ? [{ id: 'page-1', name: 'Page 1', blocks: takeFlatBlocks(state) }] : [];
+}
+
 function applyAddPage(op: Extract<ManualSceneOp, { op: 'addPage' }>, state: SceneMutationState): string | null {
-  if (!state.pages) state.pages = [];
+  // A flat scene first becomes page 1 with its blocks, so they are not left behind in the flat list.
+  if (!state.pages || state.pages.length === 0) state.pages = firstPages(state);
   const newPageId = op.id || `page-${crypto.randomUUID()}`;
   const newPageName = op.name || `Page ${state.pages.length + 1}`;
   if (state.pages.some((p) => p.id === newPageId)) return `page "${newPageId}" already exists`;
   const newPage = { id: newPageId, name: newPageName, blocks: [] } as Record<string, unknown>;
-  if (op.afterPageId) {
-    const idx = state.pages.findIndex((p) => p.id === op.afterPageId);
-    if (idx >= 0) { state.pages.splice(idx + 1, 0, newPage); return null; }
-  }
-  state.pages.push(newPage);
+  // After the named page when it exists, else at the end.
+  const after = op.afterPageId ? state.pages.findIndex((p) => p.id === op.afterPageId) : -1;
+  if (after >= 0) state.pages.splice(after + 1, 0, newPage);
+  else state.pages.push(newPage);
   return null;
 }
 
@@ -61,8 +65,18 @@ type Loose = Record<string, unknown>;
 type BoxLike = { childIds?: string[] };
 type TextBody = string | Record<string, string | undefined> | null | undefined;
 
+// Moves the flat blocks out of the flat list (a scene that gets pages keeps its blocks only in them).
+function takeFlatBlocks(state: SceneMutationState): Loose[] {
+  const blocks = state.blocks;
+  state.blocks = [];
+  return blocks;
+}
+
+// Every block, wherever it lives: pages when the scene has them, else the flat list.
+const everyBlock = (state: SceneMutationState): Loose[] => blockLists(state).flat();
+
 function findBox(state: SceneMutationState, id: string): BoxLike | null {
-  const block = state.blocks.find((b) => b.id === id && b.kind === 'box');
+  const block = everyBlock(state).find((b) => b.id === id && b.kind === 'box');
   if (block) return block as BoxLike;
   const node = state.sceneNodes[id];
   return node?.kind === 'box' ? node : null;
@@ -70,7 +84,7 @@ function findBox(state: SceneMutationState, id: string): BoxLike | null {
 
 function findParentOf(state: SceneMutationState, id: string): { childIds: string[] } | null {
   const holds = (n: Loose | SceneNode | undefined) => n?.kind === 'box' && Array.isArray(n.childIds) && (n.childIds as string[]).includes(id);
-  const found = state.blocks.find(holds) ?? Object.values(state.sceneNodes).find(holds);
+  const found = everyBlock(state).find(holds) ?? Object.values(state.sceneNodes).find(holds);
   return (found as { childIds: string[] } | undefined) ?? null;
 }
 
@@ -87,7 +101,7 @@ function applyInsertItem(op: Extract<ManualSceneOp, { op: 'insertItem' }>, state
 }
 
 function removeNodeFromParents(state: SceneMutationState, itemId: string) {
-  for (const b of state.blocks) if (b.kind === 'box' && Array.isArray(b.childIds)) b.childIds = (b.childIds as string[]).filter((c) => c !== itemId);
+  for (const b of everyBlock(state)) if (b.kind === 'box' && Array.isArray(b.childIds)) b.childIds = (b.childIds as string[]).filter((c) => c !== itemId);
   for (const n of Object.values(state.sceneNodes)) if (n?.kind === 'box' && Array.isArray(n.childIds)) n.childIds = n.childIds.filter((c) => c !== itemId);
 }
 
@@ -183,7 +197,7 @@ const CANVAS_BOUNDS = { width: 794, height: 1123 };
 
 export type { SceneMutationState };
 
-/** Every list that holds blocks: the top-level mirror and each page. A page scene is saved from its pages, so edits must reach them. */
+// Every list that holds blocks: the flat list (empty once the scene has pages) and each page.
 function blockLists(state: SceneMutationState): Loose[][] {
   const pageLists = (state.pages ?? []).map((p) => p.blocks).filter(Array.isArray) as Loose[][];
   return [state.blocks as Loose[], ...pageLists];
@@ -203,8 +217,11 @@ function applySetField(op: Extract<ManualSceneOp, { op: 'setField' }>, state: Sc
   return null;
 }
 
+// Blocks a moved block must not land on: those on its own page (paged scene) or the flat list. A new block on a
+// paged scene is placed where asked; clearOverlapsAround then settles its page.
 function otherRects(state: SceneMutationState, excludeId?: string): BlockRect[] {
-  return state.blocks
+  const home = (state.pages ?? []).find((p) => Array.isArray(p.blocks) && (p.blocks as Loose[]).some((b) => b.id === excludeId));
+  return ((home?.blocks as Loose[] | undefined) ?? state.blocks)
     .filter((b) => b.id !== excludeId && [b.x, b.y, b.width, b.height].every((n) => typeof n === 'number'))
     .map((b) => ({ x: b.x as number, y: b.y as number, width: b.width as number, height: b.height as number }));
 }
@@ -221,8 +238,8 @@ function applySetGeometry(op: Extract<ManualSceneOp, { op: 'setGeometry' }>, sta
 }
 
 function findOrCreateTargetPage(state: SceneMutationState, pageId: string): Loose | string {
-  if (!Array.isArray(state.pages)) {
-    state.pages = [{ id: pageId, name: 'Page 1', blocks: [] }];
+  if (!Array.isArray(state.pages) || state.pages.length === 0) {
+    state.pages = [{ id: pageId, name: 'Page 1', blocks: takeFlatBlocks(state) }];
   }
   const targetPage = state.pages.find((p) => p.id === pageId);
   if (targetPage) return targetPage as Loose;
@@ -273,13 +290,13 @@ function applyInsertBlock(op: Extract<ManualSceneOp, { op: 'insertBlock' }>, sta
   return null;
 }
 
-/** Text boxes and tables follow their content unless the block says `autoFit: false`. */
+// Text boxes and tables follow their content unless the block says `autoFit: false`.
 function isAutoFitBlock(block: TidyBlock): boolean {
   const fits = block.kind === 'richText' || (block.kind === 'data' && block.format === 'table');
   return fits && block.autoFit !== false;
 }
 
-/** After the AI adds or swaps a block, pushes anything it now overlaps down (a table grows past its stored height). Gaps are left as they are. */
+// After the AI adds or swaps a block, pushes anything it now overlaps down (a table grows past its stored height). Gaps are left as they are.
 function clearOverlapsAround(state: SceneMutationState, blockId: string): void {
   const options = { closeGaps: false, fitText: false };
   const pageIdx = (state.pages ?? []).findIndex((p) => ((p.blocks ?? []) as Loose[]).some((b) => b.id === blockId));
@@ -288,7 +305,12 @@ function clearOverlapsAround(state: SceneMutationState, blockId: string): void {
   else settleUnpaged(state, options);
 }
 
-/** Swaps a block for a new one in place (same page, same z-order); position and size carry over unless the new block sets them. */
+// Auto-fit blocks keep their given width as the maximum and shrink to their content.
+function fitIfAuto(next: Loose): void {
+  if (isAutoFitBlock(next as unknown as TidyBlock)) Object.assign(next, { maxWidth: next.width, width: fitBlockWidth(next as unknown as TidyBlock) });
+}
+
+// Swaps a block for a new one in place (same page, same z-order); position and size carry over unless the new block sets them.
 function applyReplaceBlock(op: Extract<ManualSceneOp, { op: 'replaceBlock' }>, state: SceneMutationState): string | null {
   const { targetId, block } = op;
   if (!targetId || !block || typeof block !== 'object') return 'replaceBlock needs targetId and a block object, e.g. {"op":"replaceBlock","targetId":"b1","block":{"kind":"data","format":"table","columns":["A"],"rows":[["1"]]}}';
@@ -298,7 +320,7 @@ function applyReplaceBlock(op: Extract<ManualSceneOp, { op: 'replaceBlock' }>, s
   const next = { x, y, width, height, ...block, id: targetId } as unknown as Loose;
   const err = validateBlock(next, 0, state.sceneNodes);
   if (err) return `invalid block: ${err}`;
-  if (isAutoFitBlock(next as unknown as TidyBlock)) Object.assign(next, { maxWidth: next.width, width: fitBlockWidth(next as unknown as TidyBlock) });
+  fitIfAuto(next);
   for (const list of blockLists(state)) {
     const at = list.findIndex((b) => b.id === targetId);
     if (at >= 0) list[at] = { ...next };
@@ -307,7 +329,7 @@ function applyReplaceBlock(op: Extract<ManualSceneOp, { op: 'replaceBlock' }>, s
   return null;
 }
 
-/** Moves blocks so none overlap and no big empty gaps remain, on one page (or every page). */
+// Moves blocks so none overlap and no big empty gaps remain, on one page (or every page).
 function applyTidyLayout(op: Extract<ManualSceneOp, { op: 'tidyLayout' }>, state: SceneMutationState): string | null {
   const options = { gap: op.gap, overflow: op.overflow ?? 'newPage' } as const;
   if (!state.pages || state.pages.length === 0) {
@@ -324,16 +346,23 @@ function applyMoveBlockToPage(op: Extract<ManualSceneOp, { op: 'moveBlockToPage'
   return moveBlockToPage(op, state);
 }
 
+// A connector or an editor arrow (edge) ending at `id`; the editor deletes those with the shape they point at.
+function isAttachedTo(b: Loose, id: string): boolean {
+  if (b.kind === 'connector') return b.fromBlockId === id || b.toBlockId === id;
+  return b.kind === 'edge' && (b.sourceId === id || b.targetId === id);
+}
+
 function applyDeleteNode(op: Extract<ManualSceneOp, { op: 'deleteNode' }>, state: SceneMutationState): string | null {
   const { targetId } = op;
   if (!targetId) return 'missing targetId';
-  state.blocks = state.blocks.filter((b) => b.id !== targetId && (b.kind !== 'connector' || (b.fromBlockId !== targetId && b.toBlockId !== targetId)));
+  const keep = (b: Loose) => b.id !== targetId && !isAttachedTo(b, targetId);
+  state.blocks = (state.blocks as Loose[]).filter(keep);
   delete state.sceneNodes[targetId];
   removeNodeFromParents(state, targetId);
   if (Array.isArray(state.pages)) {
     for (const page of state.pages) {
       if (Array.isArray(page.blocks)) {
-        page.blocks = (page.blocks as Loose[]).filter((b) => b.id !== targetId);
+        page.blocks = (page.blocks as Loose[]).filter(keep);
       }
     }
   }
@@ -376,12 +405,13 @@ export function applySingleSceneOp(op: ManualSceneOp, state: SceneMutationState)
   return handler(op, state);
 }
 
-export function pruneDanglingConnectors(blocks: Record<string, unknown>[]): Record<string, unknown>[] {
-  const existingIds = new Set(blocks.filter((b) => b && b.kind !== 'connector' && typeof b.id === 'string').map((b) => b.id));
-  return blocks.filter((b) => {
-    if (b && b.kind === 'connector') {
-      return typeof b.fromBlockId === 'string' && typeof b.toBlockId === 'string' && existingIds.has(b.fromBlockId) && existingIds.has(b.toBlockId);
-    }
-    return true;
-  });
+// Drops connectors whose ends are gone, from the flat list and from every page.
+export function pruneDanglingConnectorsEverywhere(state: SceneMutationState): void {
+  const lists = blockLists(state);
+  const ids = new Set(lists.flat().filter((b) => b && b.kind !== 'connector' && typeof b.id === 'string').map((b) => b.id));
+  const alive = (b: Loose) => b?.kind !== 'connector' || (ids.has(b.fromBlockId) && ids.has(b.toBlockId));
+  state.blocks = (state.blocks as Loose[]).filter(alive);
+  for (const page of state.pages ?? []) {
+    if (Array.isArray(page.blocks)) page.blocks = (page.blocks as Loose[]).filter(alive);
+  }
 }

@@ -1,4 +1,3 @@
-// src/core/canvasBlocks/canvasBlockRegistry.ts
 import { CanvasBlockKind } from './canvasBlockTypes';
 
 export interface BlockKindMeta {
@@ -42,6 +41,8 @@ export const CANVAS_BLOCK_REGISTRY: Record<CanvasBlockKind, BlockKindMeta> = {
         style: { type: 'string', enum: ['plain', 'card'] },
         fontSize: { type: 'number', description: 'Font size in pt. Body text is 12 (the default); a section heading is its own short block at 16.' },
         fill: { type: 'string', description: 'Background color of the text box, e.g. "#fef3c7". Omit for none.' },
+        color: { type: 'string', description: 'Text color, e.g. "#b91c1c". Omit for the theme text color.' },
+        align: { type: 'string', enum: ['left', 'center', 'right'] },
         autoFit: { type: 'boolean', description: 'Default true: the box shrinks to its words and grows with them, never wider than the width you give. Set false only to keep exactly your width and height.' },
       },
       required: ['body'],
@@ -72,12 +73,12 @@ export const CANVAS_BLOCK_REGISTRY: Record<CanvasBlockKind, BlockKindMeta> = {
     menuGroup: 'visual',
     labelKey: 'kinds.graph',
     aiSchemaFragment: {
-      description: 'state REQUIRED. nodes/edges live INSIDE state, never at the top level. Only include a graph block if the request needs one, and only with real nodes/edges — never an empty graph as a placeholder. A node may carry device (router|switch|firewall|server|pc|cloud|hub|database) to draw a network icon, and state.zones frames groups of nodes; prefer generate_uml_diagram (diagramType topology) for network diagrams.',
+      description: 'state REQUIRED. nodes/edges live INSIDE state, never at the top level. Only include a graph block if the request needs one, with real nodes. Edges are optional. A node may carry device (router|switch|firewall|server|pc|cloud|hub|database) to draw a network icon, and state.zones frames groups of nodes; prefer generate_uml_diagram (diagramType topology) for network diagrams.',
       properties: {
         state: {
           type: 'object',
           properties: { nodes: { type: 'array' }, edges: { type: 'array' } },
-          required: ['nodes', 'edges'],
+          required: ['nodes'],
         },
       },
       required: ['state'],
@@ -132,7 +133,11 @@ export const CANVAS_BLOCK_REGISTRY: Record<CanvasBlockKind, BlockKindMeta> = {
     labelKey: 'kinds.image',
     aiSchemaFragment: {
       description: 'src REQUIRED (image URL).',
-      properties: { src: { type: 'string' } },
+      properties: {
+        src: { type: 'string' },
+        fit: { type: 'string', enum: ['contain', 'cover', 'fill'], description: 'Default contain.' },
+        opacity: { type: 'number', description: '0 to 1, default 1.' },
+      },
       required: ['src'],
     },
   },
@@ -210,7 +215,7 @@ export const CANVAS_BLOCK_REGISTRY: Record<CanvasBlockKind, BlockKindMeta> = {
         columns: { type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'object', properties: { he: { type: 'string' }, en: { type: 'string' } } }] } },
         rows: { type: 'array', items: { type: 'array', items: { oneOf: [{ type: 'string' }, { type: 'object', properties: { he: { type: 'string' }, en: { type: 'string' } } }] } } },
         data: {},
-        fontSize: { type: 'number', description: 'Table font size in pt (default 11).' },
+        fontSize: { type: 'number', description: 'Table font size in pt (default 12, same as text).' },
         autoFit: { type: 'boolean', description: 'Default true: columns are sized to their content and the table is only as wide as its text needs, never wider than the width you give. Set false only to keep exactly your width and equal columns.' },
         colWidths: { type: 'array', items: { type: 'number' }, description: 'Optional column widths as fractions of the table width (one per column). Leave out so the columns fit their content.' },
       },

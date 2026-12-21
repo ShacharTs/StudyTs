@@ -1,12 +1,12 @@
 import { PACK_COLORS, PACK_FORMAT_VERSION, type StylePackIssue, type StylePackFile } from './stylePackFormat';
-import { checkEnum, checkId, checkLocalizedLabel, checkUnknownFields, isRecord, packIssue } from './validatePackPrimitives';
+import { checkEnum, checkId, checkLocalizedLabel, checkUnknownFields, packIssue } from './validatePackPrimitives';
+import { isRecord } from '../../shared/valueHelpers';
 import { validatePackObjects } from './validatePackObjects';
 import { validatePackEffects } from './validatePackEffects';
-import { templateContextOf, validatePackTemplates } from './validatePackTemplates';
 
-export const MAX_PACK_ISSUES = 50;
+const MAX_PACK_ISSUES = 50;
 
-const PACK_FIELDS = ['format', 'id', 'name', 'category', 'color', 'objects', 'effects', 'templates', 'defaultStyle'];
+const PACK_FIELDS = ['format', 'id', 'name', 'category', 'color', 'objects', 'effects', 'defaultStyle'];
 
 export type StylePackValidation = { ok: true; pack: StylePackFile } | { ok: false; errors: StylePackIssue[] };
 
@@ -32,17 +32,14 @@ function collectIssues(raw: unknown): StylePackIssue[] {
     ...checkEnum(raw.color, PACK_COLORS, 'pack.color', 'bad-enum'),
     ...objectIssues(raw),
     ...optionalEffectIssues(raw.effects),
-    ...optionalTemplateIssues(raw),
     ...optionalDefaultStyleIssues(raw.defaultStyle),
     ...duplicateIdIssues(objectIdSlots(raw.objects)),
     ...duplicateIdIssues(effectIdSlots(raw.effects)),
   ];
 }
 
-// A pack of templates only (built from basic presets, 20l) has no objects of its own.
 function objectIssues(raw: Record<string, unknown>): StylePackIssue[] {
-  const templatesOnly = Array.isArray(raw.objects) && raw.objects.length === 0 && Array.isArray(raw.templates) && raw.templates.length > 0;
-  return templatesOnly ? [] : validatePackObjects(raw.objects, 'pack.objects');
+  return validatePackObjects(raw.objects, 'pack.objects');
 }
 
 function formatIssues(format: unknown): StylePackIssue[] {
@@ -51,10 +48,6 @@ function formatIssues(format: unknown): StylePackIssue[] {
 
 function optionalEffectIssues(effects: unknown): StylePackIssue[] {
   return effects === undefined ? [] : validatePackEffects(effects, 'pack.effects');
-}
-
-function optionalTemplateIssues(raw: Record<string, unknown>): StylePackIssue[] {
-  return raw.templates === undefined ? [] : validatePackTemplates(raw.templates, 'pack.templates', templateContextOf(raw));
 }
 
 function optionalDefaultStyleIssues(defaultStyle: unknown): StylePackIssue[] {

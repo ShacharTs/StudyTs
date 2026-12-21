@@ -2,14 +2,14 @@ import { useState, useCallback } from 'react';
 
 export type ArchiveImportConflictPolicy = 'skip' | 'replace' | 'duplicate';
 
-export interface PreviewCourse {
+interface PreviewCourse {
   sourceId: string;
   title: string;
   conflict: boolean;
   topicCount: number;
 }
 
-export interface ArchivePreview {
+interface ArchivePreview {
   kind: 'course' | 'courses' | 'backup';
   formatVersion: number;
   courses: PreviewCourse[];
@@ -25,8 +25,16 @@ export type ImportState =
       policies: Record<string, ArchiveImportConflictPolicy>;
     }
   | { status: 'importing' }
-  | { status: 'done'; result: { imported: string[]; skipped: string[] } }
+  | { status: 'done'; result: ArchiveImportResult }
   | { status: 'error'; code: string; message: string };
+
+export interface ArchiveImportResult {
+  imported: string[];
+  skipped: string[];
+  // Question banks added with the courses, and banks that could not be added.
+  questionSets?: number;
+  problems?: string[];
+}
 
 export function useArchiveImport(onImported?: () => void) {
   const [state, setState] = useState<ImportState>({ status: 'idle' });

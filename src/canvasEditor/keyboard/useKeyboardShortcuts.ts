@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import {
   useCanvasStore,
+  addObject,
   removeObjects,
   copySelection,
   pasteClipboard,
@@ -12,8 +13,13 @@ import {
   type SceneObject,
 } from '@canvasStore';
 import { requestPrint } from '../shell/requestPrint';
-import { saveNow } from '../saving/sceneSaving';
+import { closeVersionPreview, saveNow } from '../saving/sceneSaving';
 import { computeCollectiveDelta } from '../interaction/useObjectDrag';
+import { refitCurrentPage } from '../viewport/pageViewport';
+import { insertEquation } from '../page/body/insertEquation';
+import { requestFormulaEdit } from '../objectViews/formulaEditRequest';
+import { isPreviewingVersion } from '../history/versionPreviewStore';
+import { isTypingTarget } from '@core/shared/keyboardTargets';
 
 type ShortcutAction =
   | 'undo'
@@ -35,7 +41,9 @@ type ShortcutAction =
   | 'nudgeRightLarge'
   | 'save'
   | 'print'
-  | 'delete';
+  | 'delete'
+  | 'fitPage'
+  | 'equation';
 
 interface KeyLike {
   key: string;
@@ -43,9 +51,10 @@ interface KeyLike {
   ctrlKey: boolean;
   metaKey: boolean;
   shiftKey: boolean;
+  altKey?: boolean;
 }
 
-/** Physical key (`code`) + modifier mapping, so it works on any keyboard layout. */
+// Physical key (`code`) + modifier mapping, so it works on any keyboard layout.
 const MOD_KEYS: Record<string, ShortcutAction> = {
   KeyY: 'redo',
   KeyC: 'copy',
@@ -63,6 +72,8 @@ const PLAIN_KEYS: Record<string, ShortcutAction> = {
   ArrowDown: 'nudgeDown',
   ArrowLeft: 'nudgeLeft',
   ArrowRight: 'nudgeRight',
+  // Fit the page to the view, the same as the status bar Fit control.
+  '0': 'fitPage',
 };
 
 const SHIFT_ARROWS: Record<string, ShortcutAction> = {
@@ -85,19 +96,15 @@ function modKeyAction(e: KeyLike): ShortcutAction | null {
 }
 
 export function shortcutAction(e: KeyLike): ShortcutAction | null {
-  return e.ctrlKey || e.metaKey ? modKeyAction(e) : plainKeyAction(e);
-}
-
-/** True when keyboard events target a text-entry element (shortcuts must not hijack typing there). */
-export function isEditable(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if (e.ctrlKey || e.metaKey) return modKeyAction(e);
+  // Alt+= (and Alt+Shift+= which gives '+') starts an equation: the physical key is what matters, not the layout character.
+  if (e.altKey && (e.code === 'Equal' || e.key === '=' || e.key === '+')) return 'equation';
+  return plainKeyAction(e);
 }
 
 /** Actions that also make sense while typing in a field (they never edit the field's own text). */
-const GLOBAL_WHILE_EDITING = new Set<ShortcutAction>(['save', 'print']);
+// Alt+= also works while the page text has focus; the window listener skips it when the text editor already handled the key.
+const GLOBAL_WHILE_EDITING = new Set<ShortcutAction>(['save', 'print', 'equation']);
 
 function anchorClosure(startIds: string[], allObjects: Record<string, SceneObject>): Set<string> {
   const closure = new Set(startIds);
@@ -114,10 +121,18 @@ function anchorClosure(startIds: string[], allObjects: Record<string, SceneObjec
   return closure;
 }
 
+// The page the user is on, else the first one.
+function currentPageOf(state: ReturnType<typeof useCanvasStore.getState>) {
+  const pageId = state.currentPageId ?? state.doc.pages[0]?.id;
+  return state.doc.pages.find((p) => p.id === pageId);
+}
+
+// Orientation and paper size with their defaults.
+const layoutOf = (page: ReturnType<typeof currentPageOf>) => ({ orientation: page?.orientation ?? 'portrait', paperSize: page?.paperSize ?? 'A4' });
+
 function selectAll(): boolean {
   const state = useCanvasStore.getState();
-  const pageId = state.currentPageId ?? state.doc.pages[0]?.id;
-  const page = state.doc.pages.find((p) => p.id === pageId);
+  const page = currentPageOf(state);
   if (!page) return false;
   const hits = page.objects
     .map((id) => state.doc.objects[id])
@@ -127,34 +142,41 @@ function selectAll(): boolean {
   return true;
 }
 
+type CanvasState = ReturnType<typeof useCanvasStore.getState>;
+
+// The selection and everything anchored to it, minus locked objects, with where each one starts.
+function nudgeOrigins(state: CanvasState): { id: string; x: number; y: number }[] {
+  const closure = anchorClosure(state.selectedIds, state.doc.objects);
+  return [...closure]
+    .map((id) => state.doc.objects[id])
+    .filter((o): o is NonNullable<typeof o> => Boolean(o) && !o.locked)
+    .map((o) => ({ id: o.id, x: o.x, y: o.y }));
+}
+
 function nudge(dx: number, dy: number): boolean {
   const state = useCanvasStore.getState();
   if (state.selectedIds.length === 0) return false;
-  const pageId = state.currentPageId ?? state.doc.pages[0]?.id;
-  const page = state.doc.pages.find((p) => p.id === pageId);
-  const orientation = page?.orientation ?? 'portrait';
-  const paperSize = page?.paperSize ?? 'A4';
+  const origins = nudgeOrigins(state);
+  if (origins.length === 0) return false;
 
-  const closure = anchorClosure(state.selectedIds, state.doc.objects);
-  const origins = [...closure]
-    .map((id) => state.doc.objects[id])
-    .filter((o): o is NonNullable<typeof o> => Boolean(o))
-    .map((o) => ({ id: o.id, x: o.x, y: o.y }));
-
+  const { orientation, paperSize } = layoutOf(currentPageOf(state));
   const clamped = computeCollectiveDelta(origins, state.doc.objects, dx, dy, orientation, paperSize);
   if (clamped.dx === 0 && clamped.dy === 0) return false;
 
-  const cmds = origins.map((origin) => {
-    const nextX = origin.x + clamped.dx;
-    const nextY = origin.y + clamped.dy;
-    return patchObjectCommand(origin.id, { x: origin.x, y: origin.y }, { x: nextX, y: nextY }, 'Nudge');
-  });
-
+  const cmds = origins.map((origin) => patchObjectCommand(origin.id, { x: origin.x, y: origin.y }, { x: origin.x + clamped.dx, y: origin.y + clamped.dy }, 'Nudge'));
   state.commit(compositeCommand('Nudge', cmds, 'nudge-selection'));
   for (const origin of origins) {
     state._api.patchRaw(origin.id, { x: origin.x + clamped.dx, y: origin.y + clamped.dy });
   }
   return true;
+}
+
+// Same path as the Equation button: inline on the page text when it has focus, else a floating formula opened for typing.
+function startEquation(): void {
+  if (insertEquation('')) return;
+  const obj = addObject('formula', { props: { latex: '', display: false, fontSize: 16 } });
+  requestFormulaEdit(obj.id);
+  useCanvasStore.getState().select([obj.id]);
 }
 
 const HANDLERS: Record<ShortcutAction, () => boolean> = {
@@ -181,21 +203,34 @@ const HANDLERS: Record<ShortcutAction, () => boolean> = {
     copySelection();
     return true;
   },
+  fitPage: () => (refitCurrentPage(), true),
+  equation: () => (startEquation(), true),
   delete: () => {
-    const { selectedIds } = useCanvasStore.getState();
-    if (selectedIds.length === 0) return false;
-    removeObjects([...selectedIds]);
+    const { selectedIds, doc } = useCanvasStore.getState();
+    // Locked objects stay until they are unlocked.
+    const removable = selectedIds.filter((id) => !doc.objects[id]?.locked);
+    if (removable.length === 0) return false;
+    removeObjects(removable);
     return true;
   },
 };
+
+// A key handled elsewhere is skipped. While an earlier version is shown no hotkey edits it; Escape goes back to the lecture.
+function skipKey(e: KeyboardEvent): boolean {
+  if (e.defaultPrevented) return true;
+  if (!isPreviewingVersion()) return false;
+  if (e.key === 'Escape') closeVersionPreview();
+  return true;
+}
 
 /** Global editor hotkeys: Delete/Backspace, Ctrl/Cmd + C V Z Y S P D G A, Arrows. */
 export function useKeyboardShortcuts(): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      if (skipKey(e)) return;
       const action = shortcutAction(e);
       if (!action) return;
-      if (isEditable(e.target) && !GLOBAL_WHILE_EDITING.has(action)) return;
+      if (isTypingTarget(e.target) && !GLOBAL_WHILE_EDITING.has(action)) return;
       if (HANDLERS[action]()) e.preventDefault();
     };
     window.addEventListener('keydown', onKeyDown);

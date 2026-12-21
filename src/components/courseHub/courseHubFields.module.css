@@ -1,0 +1,32 @@
+/* Text field and field label for the course hub editor (EntityEditor, TopicTypePicker, TopicAttachmentsField).
+   Buttons here use designNext/ui/Button. */
+
+.field {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-hairline);
+  background: var(--color-surface-1);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: var(--lh-body);
+  transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.field:hover { border-color: var(--color-hairline-strong); }
+.field:focus-visible { border-color: var(--color-primary); }
+.field::placeholder { color: var(--color-ink-tertiary); }
+textarea.field { min-height: 72px; resize: vertical; }
+.field:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: 2px; }
+
+.label {
+  display: block;
+  margin-top: 6px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-ink-subtle);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field { transition: none; }
+}

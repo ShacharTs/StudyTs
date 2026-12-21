@@ -15,6 +15,7 @@ import {
 } from '../../src/core/shared/localePack.js';
 import { TranslationLeaf } from '../../src/core/shared/translationLeaves.js';
 import { PACKAGE_ROOT } from '../runtime/appPaths.js';
+import { writeAtomicSync } from './atomicWrite.js';
 
 export interface LoadedLocale {
   pack: LocalePack;
@@ -182,6 +183,14 @@ export async function readLocalePacks(
   return result;
 }
 
+function checkedTemplateCode(code: string): string {
+  const codeLower = code.trim().toLowerCase();
+  if (!LOCALE_CODE_PATTERN.test(codeLower) || RESERVED_LOCALE_CODES.includes(codeLower)) {
+    throw new Error(`Invalid or reserved locale code: "${code}"`);
+  }
+  return codeLower;
+}
+
 export async function writeTemplate(
   dir: string,
   code: string,
@@ -189,10 +198,7 @@ export async function writeTemplate(
   nativeName = code,
   englishName = code
 ): Promise<string> {
-  const codeLower = code.trim().toLowerCase();
-  if (!LOCALE_CODE_PATTERN.test(codeLower) || RESERVED_LOCALE_CODES.includes(codeLower)) {
-    throw new Error(`Invalid or reserved locale code: "${code}"`);
-  }
+  const codeLower = checkedTemplateCode(code);
 
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -204,10 +210,7 @@ export async function writeTemplate(
   }
 
   const isDefaultRtl = ['ar', 'fa', 'ur', 'yi', 'ps', 'dv'].includes(codeLower.split('-')[0]);
-  const strings: Record<string, string> = {};
-  for (const [key, leaf] of englishLeaves.entries()) {
-    strings[key] = leaf.en;
-  }
+  const strings = Object.fromEntries([...englishLeaves].map(([key, leaf]) => [key, leaf.en]));
 
   const pack: LocalePack = {
     meta: {
@@ -220,13 +223,6 @@ export async function writeTemplate(
     strings,
   };
 
-  const tempPath = path.join(dir, `.${codeLower}.json.tmp.${Date.now()}.${Math.random().toString(36).slice(2)}`);
-  try {
-    fs.writeFileSync(tempPath, JSON.stringify(pack, null, 2) + '\n', 'utf8');
-    fs.renameSync(tempPath, targetPath);
-    return targetPath;
-  } catch (err) {
-    if (fs.existsSync(tempPath)) fs.rmSync(tempPath, { force: true });
-    throw err;
-  }
+  writeAtomicSync(targetPath, JSON.stringify(pack, null, 2) + '\n');
+  return targetPath;
 }

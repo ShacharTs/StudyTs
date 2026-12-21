@@ -5,7 +5,7 @@ import type { Point } from './geometryPrimitives';
  */
 
 
-/** Positions that put the target flush against each side (left, right, top, bottom) of `c`, where they fit the bounds. */
+// Positions that put the target flush against each side (left, right, top, bottom) of `c`, where they fit the bounds.
 function sideSpots(c: BlockRect, x: number, y: number, width: number, height: number, bounds: BlockSize): Point[] {
   const spots: Point[] = [];
   if (c.x - width >= 0) spots.push({ x: c.x - width, y });
@@ -15,7 +15,7 @@ function sideSpots(c: BlockRect, x: number, y: number, width: number, height: nu
   return spots;
 }
 
-/** Free spots next to the colliding rects, nearest to the target's own position first. */
+// Free spots next to the colliding rects, nearest to the target's own position first.
 function nearestFreeSpot(target: BlockRect, at: Point, bounds: BlockSize, others: BlockRect[], colliding: BlockRect[]): Point | null {
   const { width, height } = target;
   const candidates: { x: number; y: number; dist: number }[] = [];
@@ -53,31 +53,6 @@ export function resolveNonOverlappingPosition(
   return origPos ? clampPosition({ ...target, ...origPos }, bounds) : at;
 }
 
-export function findOpenSlot(
-  newSize: { width: number; height: number },
-  bounds: BlockSize,
-  existingBlocks: BlockRect[]
-): { x: number; y: number } {
-  if (existingBlocks.length === 0) {
-    return { x: 0, y: 0 };
-  }
-
-  const xCandidates = [0, 562, 20];
-  const maxY = existingBlocks.reduce((max, b) => Math.max(max, b.y + b.height), 0);
-
-  for (const y of [0, 196, 492, maxY + 24]) {
-    for (const x of xCandidates) {
-      const candidate = { x, y, width: newSize.width, height: newSize.height };
-      if (x + newSize.width <= bounds.width && !existingBlocks.some((b) => isOverlapping(candidate, b, 1))) {
-        return { x, y };
-      }
-    }
-  }
-
-  return clampPosition({ x: 0, y: maxY + 24, width: newSize.width, height: newSize.height }, bounds);
-}
-
-// src/core/geometry/clampBlockGeometry.ts
 /**
  * Pure clamping, snapping, and collision math shared across canvas editing & server scene operations.
  * Ensures blocks stay within canvas bounds, do not overlap other blocks,
@@ -98,7 +73,7 @@ export interface BlockRect {
 
 export const MIN_BLOCK_WIDTH = 80;
 export const MIN_BLOCK_HEIGHT = 60;
-export const SNAP_DISTANCE = 10;
+const SNAP_DISTANCE = 10;
 
 export function clampPosition(rect: BlockRect, bounds: BlockSize): { x: number; y: number } {
   const maxX = Math.max(0, bounds.width - rect.width);
@@ -132,6 +107,15 @@ export function isOverlapping(a: BlockRect, b: BlockRect, tolerance = 1): boolea
   );
 }
 
+// One axis of the snap: the start moves to touch or line up with the other block's edge, first match wins.
+function snapAxis(pos: number, size: number, otherPos: number, otherSize: number, snapDist: number): number {
+  if (Math.abs(pos - (otherPos + otherSize)) <= snapDist) return otherPos + otherSize; // start to other's end
+  if (Math.abs(pos + size - otherPos) <= snapDist) return otherPos - size; // end to other's start
+  if (Math.abs(pos - otherPos) <= snapDist) return otherPos; // starts line up
+  if (Math.abs(pos + size - (otherPos + otherSize)) <= snapDist) return otherPos + otherSize - size; // ends line up
+  return pos;
+}
+
 /**
  * Snaps a moving rect to adjacent edges or alignments of neighbor blocks if within snapDistance.
  */
@@ -140,39 +124,8 @@ export function snapBlockToGrid(rect: BlockRect, others: BlockRect[], snapDist: 
   const { width, height } = rect;
 
   for (const other of others) {
-    // Snap X: left to other's right
-    if (Math.abs(x - (other.x + other.width)) <= snapDist) {
-      x = other.x + other.width;
-    }
-    // Snap X: right to other's left
-    else if (Math.abs(x + width - other.x) <= snapDist) {
-      x = other.x - width;
-    }
-    // Snap X alignment: left to other's left
-    else if (Math.abs(x - other.x) <= snapDist) {
-      x = other.x;
-    }
-    // Snap X alignment: right to other's right
-    else if (Math.abs(x + width - (other.x + other.width)) <= snapDist) {
-      x = other.x + other.width - width;
-    }
-
-    // Snap Y: top to other's bottom
-    if (Math.abs(y - (other.y + other.height)) <= snapDist) {
-      y = other.y + other.height;
-    }
-    // Snap Y: bottom to other's top
-    else if (Math.abs(y + height - other.y) <= snapDist) {
-      y = other.y - height;
-    }
-    // Snap Y alignment: top to other's top
-    else if (Math.abs(y - other.y) <= snapDist) {
-      y = other.y;
-    }
-    // Snap Y alignment: bottom to other's bottom
-    else if (Math.abs(y + height - (other.y + other.height)) <= snapDist) {
-      y = other.y + other.height - height;
-    }
+    x = snapAxis(x, width, other.x, other.width, snapDist);
+    y = snapAxis(y, height, other.y, other.height, snapDist);
   }
 
   return { x, y };

@@ -20,6 +20,8 @@ export type GeometryDef =
   | { type: 'ellipse'; rxRatio?: number; ryRatio?: number }
   | { type: 'cylinder'; capRatio: number }
   | { type: 'rect' }
+  /** A box with round corners; `radius` is in mm (clamped to half the shorter side), as the renderer draws it. */
+  | { type: 'roundedRect'; radius: number }
   | { type: 'composite'; parts: CompositePart[] }
   | { type: 'arbitrary-path'; pathData: (w: number, h: number) => string };
 

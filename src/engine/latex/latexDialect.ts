@@ -1,4 +1,4 @@
-import katex from 'katex';
+import { getKatex, loadKatex } from './katexLoader';
 
 // One LaTeX dialect for the canvas and the lessons: the same shortcuts, macros and error look everywhere.
 interface RenderResult {
@@ -30,6 +30,8 @@ const MACROS: Record<string, string> = {
 export function preprocessLatex(latex: string): string {
   let out = latex;
   for (const [re, rep] of SHORTCUTS) out = out.replace(re, rep);
+  // Mathlive's editable placeholder is a box that typing replaces; KaTeX has no such command, so the static view draws it as a box.
+  out = out.replace(/\\placeholder(\[[^\]]*\])?\{\}/g, '\\square');
   return out;
 }
 
@@ -45,7 +47,13 @@ export function dialectOptions(display: boolean) {
   };
 }
 
+/** False until KaTeX has loaded (callers re-render through useKatex). */
 export function isValidLatex(latex: string): boolean {
+  const katex = getKatex();
+  if (!katex) {
+    void loadKatex();
+    return false;
+  }
   try {
     katex.renderToString(preprocessLatex(latex), { throwOnError: true, strict: 'ignore', macros: MACROS });
     return true;
@@ -55,6 +63,11 @@ export function isValidLatex(latex: string): boolean {
 }
 
 export function renderLatex(latex: string, display: boolean): RenderResult {
+  const katex = getKatex();
+  if (!katex) {
+    void loadKatex();
+    return { html: '', error: null };
+  }
   try {
     return { html: katex.renderToString(preprocessLatex(latex), dialectOptions(display)), error: null };
   } catch (e) {

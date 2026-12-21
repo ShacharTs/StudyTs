@@ -12,20 +12,24 @@ import { applyStepPresence } from '@engine/visualStepPlayer/applyStepPresence';
 import { planFrames } from './frameSchedule';
 import { createMp4Encoder, type Mp4Encoder } from './encodeMp4';
 import { rasterizeSvgToCanvas } from './rasterizeSvg';
+import { loadKatex } from '@engine/latex/katexLoader';
 
-export const VIDEO_WIDTH = 1920;
-export const VIDEO_HEIGHT = 1080;
-export const VIDEO_FPS = 30;
+import { VIDEO_FPS, VIDEO_HEIGHT, VIDEO_WIDTH, type ExportFps } from './videoSettings';
+
+export { VIDEO_FPS, VIDEO_HEIGHT, VIDEO_WIDTH };
+export type { ExportFps };
 
 const MICROSECONDS_PER_SECOND = 1000000;
 // Pushes the stage far left, outside the viewport, while keeping it laid out (display:none would skip layout).
 const OFFSCREEN_LEFT_PX = -10000;
 const STAGE_BACKGROUND_TOKEN = '--stage-bg';
 const YIELD_DELAY_MS = 0;
+const YIELD_EVERY_FRAMES = 8;
 
 export interface ExportStepVideoOptions {
   onProgress?: (done: number, total: number) => void;
   signal?: AbortSignal;
+  fps?: ExportFps;
 }
 
 interface MountedStage {
@@ -93,49 +97,73 @@ async function renderFrames(
   render: FrameRender,
   encoder: Mp4Encoder,
   options: ExportStepVideoOptions,
+  fps: ExportFps,
 ): Promise<void> {
   const { stage, spec, canvas, ctx, background } = render;
   const { timeline, boundaries } = buildStepTimeline(stage.svg, spec, () => {});
+  const timings = { flattenMs: 0, decodeMs: 0 };
+  const startedAt = performance.now();
+  let prevTimeMs = -1;
+  let prevStepIndex = -1;
   try {
-    const frames = planFrames(boundaries, VIDEO_FPS);
+    const frames = planFrames(boundaries, fps);
     for (const [index, frame] of frames.entries()) {
       throwIfAborted(options.signal);
-      // Seeking a paused timeline is deterministic, unlike playing it and sampling, so every frame is exact.
-      timeline.pause();
-      timeline.seek(frame.timeMs);
-      applyStepPresence(stage.svg, spec, frame.stepIndex);
-      await rasterizeSvgToCanvas(stage.svg, ctx, VIDEO_WIDTH, VIDEO_HEIGHT, background);
-      await encoder.addFrame(canvas, (index * MICROSECONDS_PER_SECOND) / VIDEO_FPS);
+      if (frame.timeMs !== prevTimeMs || frame.stepIndex !== prevStepIndex) {
+        // Seeking a paused timeline is deterministic, unlike playing it and sampling, so every frame is exact.
+        timeline.pause();
+        timeline.seek(frame.timeMs);
+        applyStepPresence(stage.svg, spec, frame.stepIndex);
+        await rasterizeSvgToCanvas(stage.svg, ctx, VIDEO_WIDTH, VIDEO_HEIGHT, background, timings);
+        prevTimeMs = frame.timeMs;
+        prevStepIndex = frame.stepIndex;
+      }
+      const timestampUs = Math.round((index * MICROSECONDS_PER_SECOND) / fps);
+      const nextTimestampUs = Math.round(((index + 1) * MICROSECONDS_PER_SECOND) / fps);
+      await encoder.addFrame(canvas, timestampUs, nextTimestampUs - timestampUs);
       options.onProgress?.(index + 1, frames.length);
-      await yieldToUi();
+      if ((index + 1) % YIELD_EVERY_FRAMES === 0) await yieldToUi();
     }
+    console.info('[video] step export timing', {
+      specId: spec.id,
+      fps,
+      frames: frames.length,
+      totalMs: Math.round(performance.now() - startedAt),
+      flattenMs: Math.round(timings.flattenMs),
+      decodeMs: Math.round(timings.decodeMs),
+      waitForDrainMs: Math.round(encoder.getDrainMs?.() ?? 0),
+    });
   } finally {
     timeline.revert();
   }
 }
 
 export async function exportStepVideo(spec: VisualSpec, options: ExportStepVideoOptions = {}): Promise<Blob> {
+  const fps = options.fps ?? VIDEO_FPS;
   // Encoder first: an unsupported browser fails before anything is mounted on the page.
-  const encoder = await createMp4Encoder({ width: VIDEO_WIDTH, height: VIDEO_HEIGHT, fps: VIDEO_FPS });
-  const stage = mountStage(spec);
-  const canvas = document.createElement('canvas');
-  canvas.width = VIDEO_WIDTH;
-  canvas.height = VIDEO_HEIGHT;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    stage.unmount();
-    encoder.dispose();
-    throw new Error('A 2D canvas is unavailable, so MP4 export cannot run.');
-  }
-
+  const encoder = await createMp4Encoder({ width: VIDEO_WIDTH, height: VIDEO_HEIGHT, fps });
+  let stage: MountedStage | null = null;
   let finished = false;
   try {
-    await renderFrames({ stage, spec, canvas, ctx, background: readStageBackground() }, encoder, options);
+    throwIfAborted(options.signal);
+    await loadKatex().catch(() => undefined);
+    await document.fonts?.ready?.catch(() => undefined);
+    throwIfAborted(options.signal);
+    stage = mountStage(spec);
+    const canvas = document.createElement('canvas');
+    canvas.width = VIDEO_WIDTH;
+    canvas.height = VIDEO_HEIGHT;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('A 2D canvas is unavailable, so MP4 export cannot run.');
+    }
+
+    await renderFrames({ stage, spec, canvas, ctx, background: readStageBackground() }, encoder, options, fps);
     const blob = await encoder.finish();
     finished = true;
     return blob;
   } finally {
-    stage.unmount();
+    stage?.unmount();
     if (!finished) encoder.dispose();
   }
 }

@@ -1,5 +1,5 @@
 import { createElement, type ReactElement } from 'react';
-import type { VisualElementSpec } from '@core/types/visualSpec';
+import type { DraftElement, VisualElementSpec } from '@core/types/visualSpec';
 import { packDrawingElements } from '@core/visualBuilder/diagramPacks/packObjectElements';
 import { packObjectByRef } from '@core/visualBuilder/diagramPacks/stylePackRegistry';
 import { PAINTED, type ShapePaint } from '../shapeBodies/shapePaint';
@@ -16,7 +16,7 @@ function paintOf(style: VisualElementSpec['style']): Record<string, number | str
   return paint;
 }
 
-function drawnNode(el: VisualElementSpec, index: number): ReactElement | null {
+function drawnNode(el: DraftElement, index: number): ReactElement | null {
   if (!SVG_TAGS.includes(el.kind)) return null;
   return createElement(el.kind, { ...el.attrs, ...paintOf(el.style), key: index });
 }

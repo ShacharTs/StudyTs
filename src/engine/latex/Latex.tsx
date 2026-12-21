@@ -10,8 +10,9 @@
  * Delimiter/segment parsing lives in latexParser.ts (pure, no React).
  */
 
+import { cssVariables } from '@core/theme/cssVariables';
 import React from 'react';
-import katex from 'katex';
+import { useKatex } from './katexLoader';
 import { parseLatexSegments } from './latexParser';
 import { dialectOptions, preprocessLatex } from './latexDialect';
 import styles from './Latex.module.css';
@@ -37,9 +38,17 @@ function isSafeUrl(url: string): boolean {
   return SAFE_URL_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
 }
 
+// Emphasis must hug its text, and single stars must not touch a word: otherwise C pointers (int *p, int* q, int** v) turn into italics or bold.
+const BOLD = String.raw`\*\*(?!\s)[^*]*[^*\s]\*\*`;
+const ITALIC = String.raw`(?<![\w*])\*(?!\s)[^*]*[^*\s]\*(?![\w*])`;
+
 // Longest/most specific delimiter patterns first to avoid premature matches
-const TOKEN_SPLIT =
-  /(\[\s*[^\]]+\s*\]\([^)]+\)|<span[^>]*>[^<]+<\/span>|<mark[^>]*>[^<]+<\/mark>|\*\*\*[^*]+\*\*\*|\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g;
+const TOKEN_SPLIT = new RegExp(
+  `(${[String.raw`\[\s*[^\]]+\s*\]\([^)]+\)`, String.raw`<span[^>]*>[^<]+<\/span>`, String.raw`<mark[^>]*>[^<]+<\/mark>`, String.raw`\*\*\*[^*]+\*\*\*`, BOLD, ITALIC, '`[^`]+`'].join('|')})`,
+  'g',
+);
+const WHOLE_BOLD = new RegExp(`^${BOLD}$`);
+const WHOLE_ITALIC = new RegExp(`^${ITALIC}$`);
 
 type Render = (tok: string, key: string) => React.ReactNode | null;
 interface Rule {
@@ -75,7 +84,7 @@ const renderColorSpan: Render = (tok, key) => {
     tok.match(/^<span[^>]*data-text-color="([^"]+)"[^>]*>([^<]+)<\/span>$/);
   if (!colorMatch) return null;
   return (
-    <span key={key} className={styles.colorSpan} style={{ color: colorMatch[1] }}>
+    <span key={key} className={styles.colorSpan} style={cssVariables({ '--span-color': colorMatch[1] })}>
       {colorMatch[2]}
     </span>
   );
@@ -102,14 +111,14 @@ const RULES: Rule[] = [
     ),
   },
   {
-    applies: wrapped('**', 4),
+    applies: (tok) => WHOLE_BOLD.test(tok),
     render: (tok, key) => (
       <strong key={key} className={styles.strongText}>
         {tok.slice(2, -2)}
       </strong>
     ),
   },
-  { applies: wrapped('*', 2), render: (tok, key) => <em key={key}>{tok.slice(1, -1)}</em> },
+  { applies: (tok) => WHOLE_ITALIC.test(tok), render: (tok, key) => <em key={key}>{tok.slice(1, -1)}</em> },
   {
     applies: wrapped('`', 2),
     render: (tok, key) => (
@@ -184,6 +193,8 @@ function renderTextWithMarkdown(content: string, keyPrefix: string): React.React
 }
 
 export const Latex: React.FC<LatexProps> = ({ text, className, style, disableMarkdown = false }) => {
+  // Hook before the early return; only text that can hold TeX asks for KaTeX.
+  const katex = useKatex(!!text && /[\\$]/.test(text));
   if (!text) return null;
 
   const segments = parseLatexSegments(text);
@@ -199,6 +210,13 @@ export const Latex: React.FC<LatexProps> = ({ text, className, style, disableMar
           );
         }
 
+        if (!katex) {
+          return (
+            <code key={i} dir="ltr" className={styles.fallbackCode}>
+              {seg.content}
+            </code>
+          );
+        }
         try {
           const sanitized = seg.content.replace(/␣/g, '\\textvisiblespace');
           const html = katex.renderToString(preprocessLatex(sanitized), dialectOptions(seg.type === 'display'));

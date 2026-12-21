@@ -4,7 +4,7 @@ export type PathSampler = (pathData: string) => Point[] | null;
 
 const SAMPLE_COUNT = 96;
 
-/** Browser sampler: walks an SVG path element. Returns null where SVG geometry APIs are missing (jsdom, SSR). */
+// Browser sampler: walks an SVG path element. Returns null where SVG geometry APIs are missing (jsdom, SSR).
 function browserSampler(pathData: string): Point[] | null {
   if (typeof document === 'undefined') return null;
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'path');

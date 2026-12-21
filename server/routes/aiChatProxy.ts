@@ -25,7 +25,7 @@ export function abortAllInFlight(): void {
     try {
       controller.abort();
     } catch {
-      // ignore
+      // abort() on a request that already finished may throw; there is nothing left to stop.
     }
   }
   inFlight.clear();
@@ -92,7 +92,7 @@ aiChatProxyRouter.post('/ai/chat', route(async (req: Request, res: Response) => 
     res.json(response);
   } catch (err: unknown) {
     const failure = describeAiFailure(err, { timedOut: timeoutSignal.aborted, clientAborted: clientController.signal.aborted });
-    if (failure.log) log.error(failure.log.message, { requestId, provider: effectiveProvider, model: effectiveModel, ...failure.log.fields });
+    if (failure.log) log.error(failure.log.message, { requestId, provider: effectiveProvider, model: effectiveModel, ...failure.log.fields }, err);
     res.status(failure.status).json(failure.body);
   } finally {
     inFlight.delete(requestId);

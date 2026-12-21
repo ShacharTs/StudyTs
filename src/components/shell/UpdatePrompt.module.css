@@ -1,7 +1,7 @@
 .promptBox {
   display: flex;
   align-items: center;
-  gap: var(--spacing-sm, 8px);
+  gap: var(--space-2);
   padding: 6px 12px;
   background: var(--color-surface-1);
   border: 1px solid var(--ac-35);
@@ -93,11 +93,11 @@
 }
 
 .rollback {
-  border-color: var(--warning, #f59e0b);
+  border-color: var(--color-warning);
 }
 
 .rollback .badge {
-  background: var(--warning, #f59e0b);
+  background: var(--color-warning);
 }
 
 @keyframes fadeIn {
@@ -124,3 +124,17 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* PatchNotesModal: Figma 02 Lobby · Patch notes. */
+.patchHead { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-4); }
+.patchHeadIcon { flex: none; color: var(--color-ink-muted); }
+.title { flex: 1; min-width: 0; margin: 0; color: var(--color-ink); font: var(--type-body-small-strong); unicode-bidi: isolate; }
+.body { display: flex; flex-direction: column; gap: var(--space-3); }
+.version { margin: 0; color: var(--color-ink); font: var(--type-heading-section); unicode-bidi: isolate; }
+.para { margin: 0; color: var(--color-ink-muted); font: var(--type-body-default); unicode-bidi: isolate; }
+.list { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.item { display: flex; gap: var(--space-2); align-items: flex-start; }
+.patchIcon { flex: none; margin-top: 2px; color: var(--color-success); }
+.itemText { display: flex; flex-direction: column; gap: 2px; color: var(--color-ink-muted); font: var(--type-body-small); unicode-bidi: isolate; }
+.itemStrong { color: var(--color-ink); font: var(--type-body-small-strong); }
+.foot { display: flex; justify-content: flex-end; margin-top: var(--space-5); }

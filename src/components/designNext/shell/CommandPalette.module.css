@@ -1,0 +1,94 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  max-height: min(480px, 70dvh);
+}
+
+.input {
+  flex: none;
+  height: var(--next-bar-h, 40px);
+  padding-inline: var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--color-hairline);
+  background: transparent;
+  color: var(--color-ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+  outline: none;
+}
+
+.input::placeholder {
+  color: var(--color-ink-subtle);
+}
+
+.list {
+  overflow-y: auto;
+  padding: var(--space-2);
+}
+
+.group [cmdk-group-heading] {
+  padding: var(--space-2) var(--space-2) var(--space-1);
+  color: var(--color-ink-subtle);
+  font-size: var(--fs-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--next-control-h, 28px);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+
+.item[aria-selected='true'] {
+  background: var(--color-surface-4);
+  color: var(--color-ink);
+}
+
+.number {
+  width: 22px;
+  flex: none;
+  color: var(--color-ink-subtle);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+}
+
+.label {
+  display: block;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The course · week path gives way first, so the topic name stays readable. */
+.hint {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--color-ink-subtle);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: var(--space-6);
+  text-align: center;
+  color: var(--color-ink-subtle);
+  font-size: var(--fs-2xs);
+}
+
+.footer {
+  display: flex;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border-top: 1px solid var(--color-hairline);
+}

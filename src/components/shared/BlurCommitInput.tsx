@@ -50,7 +50,7 @@ function CommitField(props: BlurCommitInputProps) {
 
   const onKeyDown = (event: KeyboardEvent<EditorElement>) => {
     if (event.key === 'Escape' && onCancel) finish(null);
-    // Enter ends a single-line edit through blur, so one commit path serves both keys.
+    // Enter ends a single-line edit through blur, so one save path serves both keys.
     else if (event.key === 'Enter' && !multiline) event.currentTarget.blur();
   };
 

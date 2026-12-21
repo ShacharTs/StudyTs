@@ -26,7 +26,7 @@ function selectedMovable(): SceneObject[] {
     .filter((o): o is SceneObject => Boolean(o) && !isConnectorType(o.type));
 }
 
-/** Applies layer changes and a new page order as one undoable step. */
+// Applies layer changes and a new page order as one undoable step.
 function commitOrder(layerTo: Map<string, number>, order: string[], label: string): void {
   const state = useCanvasStore.getState();
   const page = currentPage();
@@ -64,7 +64,7 @@ export function sendToBack(): void {
   commitOrder(new Map(moving.map((o) => [o.id, 1])), order, 'Send to back');
 }
 
-/** Moves `id` one slot within its own layer (toward the end for +1), if a same-layer neighbour exists. */
+// Moves `id` one slot within its own layer (toward the end for +1), if a same-layer neighbour exists.
 function nudgeInLayer(order: string[], o: SceneObject, dir: 1 | -1, moving: Set<string>): string[] {
   const { doc } = useCanvasStore.getState();
   const from = order.indexOf(o.id);

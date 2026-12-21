@@ -1,0 +1,30 @@
+/* The one look for every floating menu or popover: compose it instead of copying colours, so a menu can never be a different white. */
+.surface {
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-1);
+  color: inherit;
+  box-shadow: var(--shadow-menu);
+}
+
+.item {
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible {
+  background: var(--ac-18);
+  outline: none;
+}
+
+.item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

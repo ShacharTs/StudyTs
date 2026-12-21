@@ -1,5 +1,5 @@
 import type { Point } from '../geometry/geometryPrimitives';
-import type { BuilderSide, VisualElementSpec } from '../types/visualSpec';
+import type { BuilderSide, DraftElement } from '../types/visualSpec';
 import { elementBox, sidePoint } from './builderGeometry';
 import { packObjectByRef } from './diagramPacks/stylePackRegistry';
 
@@ -15,7 +15,7 @@ const SIDE_DIRECTION: Record<BuilderSide, Point> = {
 const MIN_FACING = 0.5;
 
 // A pack object with anchors meets links at its own points; a side without one falls back to the box edge.
-export function elementPortPoint(el: VisualElementSpec, side: BuilderSide): Point {
+export function elementPortPoint(el: DraftElement, side: BuilderSide): Point {
   const box = elementBox(el);
   const anchors = el.builder?.pack ? packObjectByRef(el.builder.pack)?.anchors ?? [] : [];
   const direction = SIDE_DIRECTION[side];

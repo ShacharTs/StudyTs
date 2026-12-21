@@ -1,4 +1,4 @@
-import type { BuilderBlock, VisualElementBuilder, VisualElementSpec, VisualSpec } from '../types/visualSpec';
+import type { BuilderBlock, VisualElementBuilder, VisualElementSpec, StepVisualSpec as VisualSpec } from '../types/visualSpec';
 import { blocksOf } from './blocks';
 import { blockTweens, expandTargets } from './blockTweens';
 import { effectOffTweens, rebuildEffectOverlays } from './effectOverlays';
@@ -31,7 +31,7 @@ function firstActions(spec: VisualSpec): Map<string, string> {
 
 // A label is hidden by its parent's first action when that is a show, or a draw on an arrow.
 function stageHidden(el: VisualElementSpec, first: string | undefined): VisualElementSpec {
-  if (first === 'show' || (first === 'draw' && el.builder?.parent !== undefined)) return { ...el, style: { ...el.style, opacity: 0 }, builder: { ...el.builder, autoHidden: true } };
+  if (first === 'show' || first === 'callout' || (first === 'draw' && el.builder?.parent !== undefined)) return { ...el, style: { ...el.style, opacity: 0 }, builder: { ...el.builder, autoHidden: true } };
   if (!el.builder?.autoHidden) return el;
   return { ...el, style: withoutKeys(el.style, ['opacity']), builder: withoutFlag(el.builder, 'autoHidden') };
 }

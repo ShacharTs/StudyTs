@@ -1,10 +1,17 @@
-import { createElement } from 'react';
+import { createElement, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
-import { loadDocFromServer } from '@canvasStore';
+import { loadDocFromServer, useCanvasStore } from '@canvasStore';
+import { CanvasPageView } from '../page/CanvasPageView';
+import { loadPageBody } from '../page/body/loadPageBody';
 import { fetchFallbackSceneDoc } from '../saving/useSceneLoad';
 import { loadDocWithoutAutosave } from '../saving/sceneSaving';
-import { OffscreenPages } from './OffscreenPages';
 import { waitForImages } from './printSheet';
+
+// Every page of the document currently in the editor store, laid out for print.
+function OffscreenPages() {
+  const pages = useCanvasStore((state) => state.doc.pages);
+  return createElement(Fragment, null, ...pages.map((page) => createElement(CanvasPageView, { key: page.id, pageId: page.id, printClassName: 'canvasPrintPage', readOnly: true })));
+}
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
@@ -23,6 +30,8 @@ export async function renderScenePages(sceneId: string): Promise<HTMLElement[]> 
   document.body.append(host);
   const root = createRoot(host);
   try {
+    // The page text is a lazy chunk: loaded before rendering, so no page is copied with an empty placeholder.
+    await loadPageBody();
     root.render(createElement(OffscreenPages));
     await nextFrame();
     await nextFrame();

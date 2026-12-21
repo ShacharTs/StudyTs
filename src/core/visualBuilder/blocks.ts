@@ -1,4 +1,4 @@
-import type { BuilderBlock, BuilderBlockAction, VisualSpec, VisualStepSpec } from '../types/visualSpec';
+import type { BuilderBlock, BuilderBlockAction, StepVisualSpec as VisualSpec, VisualStepSpec } from '../types/visualSpec';
 
 export interface BlockDef {
   action: BuilderBlockAction;

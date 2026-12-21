@@ -7,7 +7,7 @@ import shapesCategory from './categories/shapes.category.json';
 import systemCategory from './categories/system.category.json';
 import umlCategory from './categories/uml.category.json';
 import type { PackCategoryFile } from './packCategoryFormat';
-import type { StylePackIssue } from './stylePackFormat';
+import { formatLoadIssues, type PackLoadIssue } from './stylePackFormat';
 import { validatePackCategory } from './validatePackCategory';
 
 export interface CategorySource {
@@ -18,10 +18,6 @@ export interface CategorySource {
 export interface CategoryRegistry {
   listCategories(): readonly PackCategoryFile[];
   categoryById(categoryId: string): PackCategoryFile | undefined;
-}
-
-export interface CategoryLoadIssue extends StylePackIssue {
-  file: string;
 }
 
 // Explicit imports, as in stylePackRegistry: a new category needs its import line here.
@@ -38,10 +34,10 @@ export const BUILT_IN_CATEGORY_SOURCES: readonly CategorySource[] = [
 
 // Validation runs in every environment: a bad built-in category must stop the app at startup, not sort the gallery wrongly.
 export class CategoryRegistryError extends Error {
-  readonly issues: readonly CategoryLoadIssue[];
+  readonly issues: readonly PackLoadIssue[];
 
-  constructor(issues: readonly CategoryLoadIssue[]) {
-    super(formatLoadIssues(issues));
+  constructor(issues: readonly PackLoadIssue[]) {
+    super(formatLoadIssues(issues, { one: 'pack category', many: 'pack categories' }));
     this.name = 'CategoryRegistryError';
     this.issues = issues;
   }
@@ -57,7 +53,7 @@ export function createCategoryRegistry(sources: readonly CategorySource[]): Cate
 }
 
 function loadCategories(sources: readonly CategorySource[]): PackCategoryFile[] {
-  const issues: CategoryLoadIssue[] = [];
+  const issues: PackLoadIssue[] = [];
   const declaringFileById = new Map<string, string>();
   const declaringFileByOrder = new Map<number, string>();
   const categories: PackCategoryFile[] = [];
@@ -84,11 +80,6 @@ function loadCategories(sources: readonly CategorySource[]): PackCategoryFile[] 
   }
   if (issues.length > 0) throw new CategoryRegistryError(issues);
   return [...categories].sort((a, b) => a.order - b.order);
-}
-
-function formatLoadIssues(issues: readonly CategoryLoadIssue[]): string {
-  const lines = issues.map((issue) => `  ${issue.file} ${issue.path}: ${issue.message}`);
-  return [`Invalid pack categor${issues.length === 1 ? 'y' : 'ies'} (${issues.length}):`, ...lines].join('\n');
 }
 
 const builtInRegistry = createCategoryRegistry(BUILT_IN_CATEGORY_SOURCES);

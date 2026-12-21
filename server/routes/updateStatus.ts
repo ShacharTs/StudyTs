@@ -75,12 +75,15 @@ updateStatusRouter.post('/update/clear-result', route(async (_req: Request, res:
   res.status(200).json({ ok: true });
 }));
 
+// Delay before exiting, so the restart response leaves before the socket closes.
+const RESTART_EXIT_DELAY_MS = 300;
+
 // Only start.cjs relaunches on exit code 75; a bare `tsx` run would just die.
 updateStatusRouter.post('/update/restart', route(async (_req: Request, res: Response) => {
   if (process.env.STUDYTS_SUPERVISED !== '1') {
-    return void res.status(409).json({ error: 'Restart needs run.bat or npm start' });
+    return void res.status(409).json({ error: 'Restart needs the studyts launcher or npm start' });
   }
   res.status(200).json({ ok: true });
   // Delay so the response leaves before the socket closes.
-  setTimeout(() => process.exit(75), 300);
+  setTimeout(() => process.exit(75), RESTART_EXIT_DELAY_MS);
 }));

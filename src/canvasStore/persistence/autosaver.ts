@@ -1,4 +1,5 @@
-export const AUTOSAVE_DELAY_MS = 1000;
+// One minute: the canvas saves in batches, not after every keystroke.
+export const AUTOSAVE_DELAY_MS = 60_000;
 
 export type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
@@ -62,8 +63,10 @@ export function createAutosaver<T>({ delayMs = AUTOSAVE_DELAY_MS, save, onStatus
   return {
     schedule(payload) {
       pending = { value: payload };
-      clearTimer();
       onStatus?.('idle');
+      // Starts the timer on the first unsaved edit and does not restart it: continuous typing still saves
+      // within delayMs of the first change, instead of waiting for a pause.
+      if (timer) return;
       timer = setTimeout(() => {
         timer = null;
         void run();

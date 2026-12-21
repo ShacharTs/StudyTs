@@ -1,6 +1,6 @@
 import { stripMarkdown } from './stripMarkdown.js';
 import { isNetworkDevice } from './networkDevices.js';
-import { toMm, type ConvertedSceneObject } from './convertedSceneObject.js';
+import { toMm, readCommonFields, storedProps, type ConvertedSceneObject } from './convertedSceneObject.js';
 import { minFitWidthPx } from '../geometry/tableColumns.js';
 import { convertDeviceNode, convertGraphZone, convertShapeBlock } from './networkDeviceObjects.js';
 
@@ -8,7 +8,7 @@ export type { ConvertedSceneObject };
 
 export type BlockRecord = Record<string, unknown>;
 
-export interface BlockDimensions {
+interface BlockDimensions {
   id: string;
   x: number;
   y: number;
@@ -113,6 +113,12 @@ function convertGraphBlock(block: BlockRecord, startX: number, startY: number): 
   ];
 }
 
+// A UML compartment is one string, one member per line; older saves held an array (always empty in practice).
+function compartmentText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  return Array.isArray(value) ? value.map(String).join('\n') : '';
+}
+
 function convertUmlBlock(block: BlockRecord, d: BlockDimensions): ConvertedSceneObject {
   return {
     ...d,
@@ -124,9 +130,10 @@ function convertUmlBlock(block: BlockRecord, d: BlockDimensions): ConvertedScene
     anchorId: null,
     groupId: null,
     props: {
+      ...storedProps(block, ['name', 'fields']),
       className: String(block.className || block.name || 'Class'),
-      fields: Array.isArray(block.fields) ? block.fields : [],
-      methods: Array.isArray(block.methods) ? block.methods : [],
+      attributes: compartmentText(block.attributes ?? block.fields),
+      methods: compartmentText(block.methods),
     },
   };
 }
@@ -146,6 +153,7 @@ function convertNodeBlock(block: BlockRecord, d: BlockDimensions): ConvertedScen
     anchorId: null,
     groupId: null,
     props: {
+      ...storedProps(block),
       label: String(block.label ?? d.id),
       shape: block.shape === 'rect' ? 'rect' : 'circle',
       fill: stringOr(block.fill, 'transparent'),
@@ -159,7 +167,8 @@ function convertNodeBlock(block: BlockRecord, d: BlockDimensions): ConvertedScen
   };
 }
 
-function convertEdgeBlock(block: BlockRecord, d: BlockDimensions): ConvertedSceneObject {
+// An editor edge keeps every prop it stored (weight, routing, markers, label style…); an AI connector has none.
+function convertEdgeBlock(block: BlockRecord, d: BlockDimensions, stored = storedProps(block, ['from', 'to'])): ConvertedSceneObject {
   return {
     ...d,
     type: 'edge',
@@ -174,6 +183,7 @@ function convertEdgeBlock(block: BlockRecord, d: BlockDimensions): ConvertedScen
     anchorId: null,
     groupId: null,
     props: {
+      ...stored,
       sourceId: String(block.sourceId ?? block.from ?? ''),
       targetId: String(block.targetId ?? block.to ?? ''),
       sourcePort: block.sourcePort ?? null,
@@ -191,9 +201,14 @@ function convertEdgeBlock(block: BlockRecord, d: BlockDimensions): ConvertedScen
 function convertConnectorBlock(block: BlockRecord, d: BlockDimensions): ConvertedSceneObject {
   return convertEdgeBlock(
     { ...block, sourceId: block.fromBlockId, targetId: block.toBlockId, directed: block.style !== 'line' },
-    d
+    d,
+    {}
   );
 }
+
+const IMAGE_FITS: readonly string[] = ['contain', 'cover', 'fill'];
+const TEXT_ALIGNS: readonly string[] = ['left', 'center', 'right'];
+const isOpacity = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1;
 
 function convertMediaBlock(block: BlockRecord, d: BlockDimensions): ConvertedSceneObject {
   return {
@@ -205,13 +220,21 @@ function convertMediaBlock(block: BlockRecord, d: BlockDimensions): ConvertedSce
     hidden: false,
     anchorId: null,
     groupId: null,
-    props: { src: String(block.src || ''), fit: 'contain', opacity: 1 },
+    props: {
+      src: String(block.src || ''),
+      fit: IMAGE_FITS.includes(block.fit as string) ? block.fit : 'contain',
+      opacity: isOpacity(block.opacity) ? block.opacity : 1,
+    },
   };
 }
 
+// Formulas are stored as richText with variant "formula" (the AI reads and edits the LaTeX as text); old files may use
+// kind "formula". Sizes are the measured math, often under the 10 mm floor other blocks get.
 function convertFormulaBlock(block: BlockRecord, d: BlockDimensions): ConvertedSceneObject {
   return {
     ...d,
+    w: toMm(block.width, 24),
+    h: toMm(block.height, 8),
     type: 'formula',
     rotation: 0,
     zIndex: 1,
@@ -219,7 +242,30 @@ function convertFormulaBlock(block: BlockRecord, d: BlockDimensions): ConvertedS
     hidden: false,
     anchorId: null,
     groupId: null,
-    props: { latex: String(block.latex || block.body || ''), display: true, fontSize: 16 },
+    props: {
+      latex: String(block.latex || block.body || ''),
+      display: typeof block.display === 'boolean' ? block.display : block.kind === 'formula',
+      fontSize: blockFontSize(block, 16),
+    },
+  };
+}
+
+// A stored line holds the editor's line props as its own keys (stroke, arrows, label, flips…); they are read back as
+// written. A straight line has zero height, so no size floor.
+
+function convertLineBlock(block: BlockRecord, d: BlockDimensions): ConvertedSceneObject {
+  return {
+    ...d,
+    w: toMm(block.width, 50),
+    h: toMm(block.height, 0),
+    type: 'line',
+    rotation: 0,
+    zIndex: 4,
+    locked: false,
+    hidden: false,
+    anchorId: null,
+    groupId: null,
+    props: storedProps(block),
   };
 }
 
@@ -236,9 +282,9 @@ function convertTextBlock(block: BlockRecord, d: BlockDimensions): ConvertedScen
     props: {
       text: resolveBlockText(block),
       fontSize: blockFontSize(block, 12),
-      color: 'var(--text-1)',
-      align: 'left',
-      variant: block.variant === 'sticky' ? 'sticky' : 'text',
+      color: stringOr(block.color, 'var(--text-1)'),
+      align: TEXT_ALIGNS.includes(block.align as string) ? block.align : 'left',
+      ...(block.variant === 'sticky' ? { variant: 'sticky' } : {}),
       ...(typeof block.fill === 'string' && block.fill ? { fill: block.fill } : {}),
       ...(block.autoFit === false ? { autoFit: false } : {}),
       ...(typeof block.maxWidth === 'number' ? { maxWidth: toMm(block.maxWidth, 0) } : {}),
@@ -252,12 +298,18 @@ const MAX_TABLE_COLS = 12;
 const PT_TO_PX = 96 / 72;
 const MIN_TABLE_W_MM = 8;
 
+const MM_PER_PX = 25.4 / 96;
+
+// Same rule as the editor's TableView auto-fit (natural width rounded up to half a mm, within the cap), so a table
+// the editor fitted reads back at exactly its saved width and the scene needs no editor copy beside it.
 function tableFit(block: BlockRecord, cells: string[][], cols: number, givenW: number): Record<string, unknown> & { w: number } {
   const fits = block.autoFit !== false && !validColWidths(block.colWidths, cols);
   if (!fits) return { w: givenW };
   const cap = typeof block.maxWidth === 'number' ? toMm(block.maxWidth, 0) : givenW;
-  const natural = toMm(minFitWidthPx(cells, cols, blockFontSize(block, 11) * PT_TO_PX), 0);
-  return { w: natural > 0 ? Math.max(MIN_TABLE_W_MM, Math.min(cap, natural)) : givenW, maxWidth: cap };
+  const naturalPx = minFitWidthPx(cells, cols, blockFontSize(block, 11) * PT_TO_PX);
+  if (naturalPx <= 0) return { w: givenW, maxWidth: cap };
+  const w = Math.min(Math.max(MIN_TABLE_W_MM, cap), Math.max(MIN_TABLE_W_MM, Math.ceil(naturalPx * MM_PER_PX * 2) / 2));
+  return { w, maxWidth: cap };
 }
 
 function convertTableBlock(block: BlockRecord, d: BlockDimensions): ConvertedSceneObject {
@@ -287,11 +339,11 @@ function convertTableBlock(block: BlockRecord, d: BlockDimensions): ConvertedSce
       ...(validColWidths(block.colWidths, cols) ? { colWidths: block.colWidths } : {}),
       ...fit,
       ...(block.autoFit === false ? { autoFit: false } : {}),
-      fontSize: blockFontSize(block, 11),
-      color: 'var(--text-1)',
-      fill: 'var(--ac-18)',
-      stroke: 'var(--text-1)',
-      strokeWidth: 0.3,
+      fontSize: blockFontSize(block, 12),
+      color: stringOr(block.color, 'var(--text-1)'),
+      fill: stringOr(block.fill, 'var(--ac-18)'),
+      stroke: stringOr(block.stroke, 'var(--text-1)'),
+      strokeWidth: numberOr(block.strokeWidth, 0.3),
     },
   };
 }
@@ -305,6 +357,7 @@ const BLOCK_CONVERTERS: Record<string, BlockConverter> = {
   pdf: convertMediaBlock,
   video: convertMediaBlock,
   formula: convertFormulaBlock,
+  line: convertLineBlock,
   node: convertNodeBlock,
   shape: convertShapeBlock,
   edge: convertEdgeBlock,
@@ -323,6 +376,6 @@ export function convertSingleBlock(block: BlockRecord, fallbackId: string): Conv
   };
 
   if (kind === 'graph') return convertGraphBlock(block, d.x, d.y);
-  const convert = BLOCK_CONVERTERS[kind] ?? convertTextBlock;
-  return [convert(block, d)];
+  const convert = kind === 'richText' && block.variant === 'formula' ? convertFormulaBlock : (BLOCK_CONVERTERS[kind] ?? convertTextBlock);
+  return [{ ...convert(block, d), ...readCommonFields(block) }];
 }

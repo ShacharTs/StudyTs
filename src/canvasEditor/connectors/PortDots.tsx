@@ -1,18 +1,17 @@
-import styles from './PortDots.module.css';
+import styles from './BoundEdgeSelection.module.css';
 import { useCanvasStore, type SceneObject } from '@canvasStore';
 import { usePortDrag } from './usePortDrag';
 import { localAnchorsOf } from '../shapeEngine/objectOutline';
 
-const R = 1.6;
+const R = 1.1;
 
 function dotRadius(w: number, h: number): number {
-  return Math.min(R, Math.min(w, h) * 0.16);
+  return Math.max(0.5, Math.min(R, Math.min(w, h) * 0.1));
 }
 
 /**
- * Connection dots on the shape's real outline (one per engine anchor). Each dot is nudged just inside along its
- * outward normal so it stays on the contour without sitting under an outer resize handle; the connector itself
- * still starts at the exact anchor.
+ * Connection dots centred exactly on the shape's real outline (one per engine anchor), so a dot shows where the
+ * connector will touch the shape. The selection's resize handles are painted above them and still win a press.
  */
 export function PortDots({ obj, pageId, show }: { obj: SceneObject; pageId: string; show: boolean }) {
   const draftEdge = useCanvasStore((s) => s.draftEdge);
@@ -21,25 +20,18 @@ export function PortDots({ obj, pageId, show }: { obj: SceneObject; pageId: stri
 
   const targeted = draftEdge?.targetId === obj.id ? draftEdge.targetPort : null;
   const r = dotRadius(obj.w, obj.h);
-  const inset = r * 2;
-  const clipId = `port-hit-clip-${obj.id}`;
 
   return (
     <svg
-      className={`${styles.svg} print-hide`}
+      className={`${styles.portSvg} print-hide`}
       width="100%"
       height="100%"
       viewBox={`0 0 ${obj.w} ${obj.h}`}
       preserveAspectRatio="none"
     >
-      <defs>
-        <clipPath id={clipId} clipPathUnits="userSpaceOnUse">
-          <rect x={0} y={0} width={obj.w} height={obj.h} />
-        </clipPath>
-      </defs>
       {localAnchorsOf(obj).map((anchor) => {
-        const cx = anchor.x - anchor.normal.x * inset;
-        const cy = anchor.y - anchor.normal.y * inset;
+        const cx = anchor.x;
+        const cy = anchor.y;
         const hot = targeted === anchor.id;
         return (
           <g key={anchor.id}>
@@ -55,9 +47,8 @@ export function PortDots({ obj, pageId, show }: { obj: SceneObject; pageId: stri
             <circle
               cx={cx}
               cy={cy}
-              r={hot ? r * 1.4 : r}
+              r={r * 2}
               fill="transparent"
-              clipPath={`url(#${clipId})`}
               className={styles.hit}
               onPointerDown={startDrag(anchor.id)}
             />

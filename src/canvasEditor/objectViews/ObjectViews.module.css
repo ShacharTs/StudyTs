@@ -19,23 +19,33 @@
 .labelTextWide { min-width: 20px; }
 
 .formulaRoot { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-.formulaEdit { display: flex; flex-direction: column; gap: 4px; width: 100%; height: 100%; }
-.formulaInput {
-  width: 100%; flex: 1; font: inherit; font-size: var(--fs); background: transparent;
-  border: 1px dashed var(--border-hair); color: var(--text-1); resize: none;
+/* The field replaces the rendered math while editing; min sizes keep it usable inside a tight box. */
+/* Hides mathlive's corner menu and keyboard buttons on floating formulas too. */
+.formulaField::part(menu-toggle),
+.formulaField::part(virtual-keyboard-toggle) {
+  display: none;
 }
-.formulaPreview { font-size: var(--fs); color: var(--text-1); min-height: 14px; }
-.formulaMath { font-size: var(--fs); color: var(--text-1); cursor: text; min-width: 20px; min-height: 14px; }
+
+/* The math field renders the formula as it is typed; the border only marks the edit state. */
+.formulaField {
+  display: block; min-width: 30mm; min-height: 8mm; font-size: var(--fs); color: var(--text-1);
+  background: transparent; border: 1px dashed var(--border-hair); padding: 4px 6px;
+}
+/* max-content: as a flex item the math would otherwise be capped by the current box and never grow back. */
+.formulaMath { font-size: var(--fs); color: var(--text-1); cursor: text; width: max-content; min-height: 14px; }
+/* Display math adds a vertical margin that would inflate the measured height. */
+.formulaMath :global(.katex-display) { margin: 0; }
 div.formulaErr { color: var(--color-danger); }
 
 .imageEmpty {
   width: 100%; height: 100%; display: grid; place-items: center;
   background: var(--bg-secondary); color: var(--text-3); font-size: 3mm;
 }
-.image { width: 100%; height: 100%; pointer-events: auto; }
+.image { width: 100%; height: 100%; pointer-events: auto; object-fit: var(--fit, contain); opacity: var(--op, 1); }
 
+/* Positioned so it paints above the frame's ::before hit area; a static box sat under it and never got the double-click. */
 .textEmpty {
-  width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
   border: 1px dashed var(--border-hair); border-radius: 4px; color: var(--text-3);
   font-size: 11px; cursor: text; pointer-events: auto;
 }

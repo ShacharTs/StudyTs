@@ -17,21 +17,25 @@ const functionCallPart = (tc: AiToolCall): Part => ({
   thoughtSignature: tc.thoughtSignature ?? SKIP_SIGNATURE_VALIDATION,
 });
 
+function toolResultContent(msg: AiMessage): Content {
+  return {
+    role: 'user',
+    parts: [{ functionResponse: { name: msg.name || 'tool_result', response: { output: msg.content || '' } } }],
+  };
+}
+
+function toolCallContent(msg: AiMessage, toolCalls: AiToolCall[]): Content {
+  const text: Part[] = msg.content ? [{ text: msg.content }] : [];
+  return { role: 'model', parts: [...text, ...toolCalls.map(functionCallPart)] };
+}
+
 function toGeminiContent(msg: AiMessage): Content {
-  if (msg.role === 'tool') {
-    return {
-      role: 'user',
-      parts: [{ functionResponse: { name: msg.name || 'tool_result', response: { output: msg.content || '' } } }],
-    };
-  }
-  if (msg.role === 'assistant' && msg.tool_calls && msg.tool_calls.length > 0) {
-    const text: Part[] = msg.content ? [{ text: msg.content }] : [];
-    return { role: 'model', parts: [...text, ...msg.tool_calls.map(functionCallPart)] };
-  }
+  if (msg.role === 'tool') return toolResultContent(msg);
+  if (msg.role === 'assistant' && msg.tool_calls && msg.tool_calls.length > 0) return toolCallContent(msg, msg.tool_calls);
   return { role: msg.role === 'assistant' ? 'model' : 'user', parts: [{ text: msg.content || '' }] };
 }
 
-/** Gemini wants every tool result of one model turn in a single user message, or it answers 400. */
+// Gemini wants every tool result of one model turn in a single user message, or it answers 400.
 function appendContent(contents: Content[], next: Content, isToolResult: boolean): void {
   const last = contents[contents.length - 1];
   const lastIsToolResult = last?.parts.every((p) => 'functionResponse' in p);
@@ -82,9 +86,8 @@ function buildPayload(input: string | AiMessage[], tools?: AiTool[]): Record<str
 
 const newToolCallId = () => `gemini-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-function toAiResponse(data: { candidates?: { content?: { parts?: GeminiPart[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } }): AiResponse {
-  const parts = data.candidates?.[0]?.content?.parts || [];
-  const toolCalls: AiToolCall[] = parts
+function partsToToolCalls(parts: GeminiPart[]): AiToolCall[] {
+  return parts
     .filter((p) => !p.text && p.functionCall)
     .map((p) => ({
       id: newToolCallId(),
@@ -92,13 +95,19 @@ function toAiResponse(data: { candidates?: { content?: { parts?: GeminiPart[] } 
       function: { name: (p.functionCall as { name: string }).name, arguments: JSON.stringify(p.functionCall?.args || {}) },
       thoughtSignature: p.thoughtSignature,
     }));
+}
+
+function toUsage(meta?: { promptTokenCount?: number; candidatesTokenCount?: number }): AiResponse['usage'] {
+  return { inputTokens: meta?.promptTokenCount ?? 0, outputTokens: meta?.candidatesTokenCount ?? 0 };
+}
+
+function toAiResponse(data: { candidates?: { content?: { parts?: GeminiPart[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } }): AiResponse {
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  const toolCalls = partsToToolCalls(parts);
   return {
     text: parts.filter((p) => p.text).map((p) => p.text).join('\n'),
     toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
-    usage: {
-      inputTokens: data.usageMetadata?.promptTokenCount ?? 0,
-      outputTokens: data.usageMetadata?.candidatesTokenCount ?? 0,
-    },
+    usage: toUsage(data.usageMetadata),
   };
 }
 

@@ -1,24 +1,31 @@
 .pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding: 0 10px;
-  border: 1px solid var(--border-hair);
-  border-radius: 999px;
-  background: var(--bg-card);
-  color: var(--text-1);
-  font-size: 12px;
+  height: var(--next-control-h, 28px);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-subtle);
+  font: var(--type-mono-status);
   cursor: pointer;
   transition: background var(--duration-fast) var(--ease-standard);
 }
 
+.pill::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+
 .pill:hover:not(:disabled) {
-  background: var(--color-surface-2);
+  background: var(--state-hover);
 }
 
 .pill:focus-visible {
-  outline: 2px solid var(--ac);
+  outline: 2px solid var(--color-primary-focus);
   outline-offset: 2px;
 }
 
@@ -27,24 +34,25 @@
   opacity: 0.85;
 }
 
-.dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
+.icon {
   flex: 0 0 auto;
 }
 
-.dotIdle {
-  background: var(--text-3, var(--text-2));
+.iconIdle {
+  color: var(--color-ink-subtle);
 }
 
-.dotSaving {
-  background: var(--color-warning);
+.iconSaving {
+  color: var(--color-warning);
   animation: savePulse 1s ease-in-out infinite;
 }
 
-.dotSaved {
-  background: var(--color-success);
+.iconSaved {
+  color: var(--color-success);
+}
+
+.iconError {
+  color: var(--color-danger);
 }
 
 @keyframes savePulse {
@@ -54,7 +62,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .dotSaving {
+  .iconSaving {
     animation: none;
   }
 }

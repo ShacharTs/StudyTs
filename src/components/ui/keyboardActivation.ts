@@ -8,8 +8,3 @@ export function onActivateKey(action: () => void) {
     action();
   };
 }
-
-/** Props that make a whole tile a keyboard-reachable link; none while editing, so a keypress never navigates away. */
-export function linkTileProps(editMode: boolean, onSelect: () => void) {
-  return editMode ? {} : { role: 'link', tabIndex: 0, onKeyDown: onActivateKey(onSelect) };
-}

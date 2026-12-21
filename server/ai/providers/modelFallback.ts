@@ -11,11 +11,15 @@ const MODEL_FALLBACK_CHAINS: Record<string, Record<string, string[]>> = {
     default: ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'],
   },
   anthropic: {
+    'claude-sonnet-5-5': ['claude-opus-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-haiku-5-5'],
+    'claude-opus-5-5': ['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6'],
+    'claude-fable-5-2': ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-sonnet-5'],
+    'claude-haiku-5-5': ['claude-sonnet-5-5', 'claude-haiku-4-5-20251001'],
     'claude-sonnet-5': ['claude-opus-5', 'claude-sonnet-4-6', 'claude-sonnet-4-5', 'claude-haiku-4-5-20251001'],
     'claude-opus-5': ['claude-sonnet-5', 'claude-sonnet-4-6', 'claude-sonnet-4-5'],
     'claude-sonnet-4-6': ['claude-sonnet-4-5', 'claude-haiku-4-5-20251001'],
     'claude-sonnet-4-5': ['claude-haiku-4-5-20251001'],
-    default: ['claude-sonnet-5', 'claude-sonnet-4-6', 'claude-sonnet-4-5', 'claude-haiku-4-5-20251001'],
+    default: ['claude-sonnet-5-5', 'claude-sonnet-5', 'claude-sonnet-4-6', 'claude-sonnet-4-5', 'claude-haiku-4-5-20251001'],
   },
   openai: {
     'gpt-5': ['gpt-5-mini', 'gpt-4.1', 'gpt-4o', 'gpt-4o-mini'],
@@ -32,7 +36,7 @@ const MODEL_FALLBACK_CHAINS: Record<string, Record<string, string[]>> = {
 
 const MODEL_FAILURE_TERMS = ['not found', 'deprecated', 'does not exist', 'unsupported', 'free tier', 'free plan', 'limit: 0', 'not available'];
 
-/** True when the message names a model and says it is missing/retired (plus any `extra` phrases). */
+// True when the message names a model and says it is missing/retired (plus any `extra` phrases).
 function mentionsModelFailure(message: string, extra: string[] = []): boolean {
   return message.includes('model') && [...MODEL_FAILURE_TERMS, ...extra].some((term) => message.includes(term));
 }
@@ -77,7 +81,7 @@ interface FallbackParams {
   signal?: AbortSignal;
 }
 
-/** Candidate models to retry with, in order, after `params.model` failed with a model error. */
+// Candidate models to retry with, in order, after `params.model` failed with a model error.
 function listFallbackModels(provider: DirectProvider, initialModel: string): string[] {
   const providerChains = MODEL_FALLBACK_CHAINS[provider];
   const candidateList = providerChains
@@ -86,7 +90,7 @@ function listFallbackModels(provider: DirectProvider, initialModel: string): str
   return candidateList.filter((m) => m !== initialModel);
 }
 
-/** One fallback attempt: the result on success, null on another model error, a throw on any other error. */
+// One fallback attempt: the result on success, null on another model error, a throw on any other error.
 async function tryFallbackModel(
   sendFn: SendDirectFn,
   params: FallbackParams,

@@ -1,4 +1,3 @@
-// src/ai/context/viewCommands.ts
 import { create } from 'zustand';
 import { useEffect, useRef } from 'react';
 

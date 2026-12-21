@@ -6,6 +6,7 @@ import { AiProviderError } from '../ai/aiProviderContracts.js';
 import { PROVIDER_KEYS, DEFAULT_MODEL_BY_PROVIDER, type DirectProvider } from '../../src/core/shared/aiProviders.js';
 import { FALLBACK_MODELS, pickDefaultModel, type FallbackModelInfo } from '../../src/core/shared/aiModelFallbacks.js';
 import { buildCacheKey, getCached, setCached, setNegativeCached, type CachedModelCatalog } from '../ai/providers/modelCatalogCache.js';
+import { errorMessage } from '../../src/core/shared/valueHelpers.js';
 
 export const aiModelsRouter = Router();
 
@@ -45,7 +46,7 @@ function respondCached(res: Response, ctx: ProviderContext, cached: CachedModelC
 
 function handleFetchError(res: Response, ctx: ProviderContext, cacheKey: string, err: unknown): void {
   const status = err instanceof AiProviderError ? err.status : 500;
-  const providerMsg = err instanceof AiProviderError ? err.providerMessage : (err instanceof Error ? err.message : String(err));
+  const providerMsg = err instanceof AiProviderError ? err.providerMessage : errorMessage(err);
   const warning = status === 429 ? 'Rate limited — using offline model list' : `${status}: ${providerMsg}`;
 
   if (status === 429) {
@@ -95,6 +96,14 @@ async function fetchAndRespondLive(
   }
 }
 
+function providerContext(provider: DirectProvider): ProviderContext {
+  return {
+    provider,
+    fallbackList: FALLBACK_MODELS[provider] || [],
+    preferredDefault: DEFAULT_MODEL_BY_PROVIDER[provider] || '',
+  };
+}
+
 aiModelsRouter.post('/ai/models', route(async (req: Request, res: Response) => {
   const { provider, apiKey, customBaseUrl, refresh } = req.body as Partial<AiModelsBody>;
 
@@ -102,11 +111,7 @@ aiModelsRouter.post('/ai/models', route(async (req: Request, res: Response) => {
     return void res.status(400).json({ error: `Unsupported direct provider: ${String(provider)}` });
   }
 
-  const ctx: ProviderContext = {
-    provider,
-    fallbackList: FALLBACK_MODELS[provider] || [],
-    preferredDefault: DEFAULT_MODEL_BY_PROVIDER[provider] || '',
-  };
+  const ctx = providerContext(provider);
 
   const creds = resolveCredentials(provider, apiKey);
   if ('error' in creds) {
@@ -120,12 +125,8 @@ aiModelsRouter.post('/ai/models', route(async (req: Request, res: Response) => {
   }
 
   const cacheKey = buildCacheKey(provider, customBaseUrl || '', creds.key);
-  if (!refresh) {
-    const cached = getCached(cacheKey);
-    if (cached) {
-      return void respondCached(res, ctx, cached);
-    }
-  }
+  const cached = refresh ? undefined : getCached(cacheKey);
+  if (cached) return void respondCached(res, ctx, cached);
 
   await fetchAndRespondLive(res, ctx, creds.key, customBaseUrl, cacheKey);
 }));

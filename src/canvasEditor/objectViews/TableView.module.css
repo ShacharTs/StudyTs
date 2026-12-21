@@ -40,9 +40,11 @@
   vertical-align: middle;
   text-align: start;
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   word-break: break-word;
   font: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
   font-size: var(--fs);
   cursor: text;
 }

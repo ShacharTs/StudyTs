@@ -8,6 +8,7 @@
 import type { ToolExecutionResult } from '../../toolExecutionResult';
 import { validateToolParameters } from '../validation/toolParameterValidator';
 import { sendContentEditorRequest, RECOVERIES } from './contentEditorRequest';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 export type { ToolExecutionResult };
 
@@ -38,6 +39,6 @@ export async function executeContentEditorTool(
 
     return res.ok ? { success: true, data: res.data } : { success: false, error: res.error };
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    return { success: false, error: errorMessage(err) };
   }
 }

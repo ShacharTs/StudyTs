@@ -21,7 +21,7 @@ export function AlignmentGuidesOverlay({ pageId }: AlignmentGuidesOverlayProps) 
   );
 }
 
-/** Label sits at the midpoint of the gap, on the same side as the guide line it describes. */
+// Label sits at the midpoint of the gap, on the same side as the guide line it describes.
 function labelStyle(guide: AlignmentGuide, gapMid: number): CSSProperties {
   return guide.axis === 'x' ? { top: `${gapMid}mm` } : { left: `${gapMid}mm` };
 }

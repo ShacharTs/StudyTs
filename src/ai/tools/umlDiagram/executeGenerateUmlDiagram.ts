@@ -3,11 +3,12 @@ import { parseMermaid, type DiagramType } from '@core/importers/mermaid/parseMer
 import { layoutNodes } from '../../../core/importers/mermaid/compileToGraphState';
 import { compileToGraphState } from '@core/importers/mermaid/compileToGraphState';
 import type { CanvasBlock } from '@core/types/canvasScene';
-import { validateBlocks } from '@core/validation/blocks';
+import { validateBlocks } from '@core/validation/blocks/validateBlocks';
 import type { AiTool } from '@core/shared/aiTypes';
 import { compileTopology } from '@core/canvasBlocks/compileTopology';
 import { NETWORK_DEVICES } from '@core/canvasBlocks/networkDevices';
 import type { GraphState } from '@core/types/graphTypes';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 export const GENERATE_UML_DIAGRAM_TOOL: AiTool = {
   type: 'function',
@@ -49,8 +50,7 @@ export const GENERATE_UML_DIAGRAM_TOOL: AiTool = {
 const MERMAID_TYPES: DiagramType[] = ['class', 'flowchart', 'er', 'state'];
 const SUPPORTED_TYPES = [...MERMAID_TYPES, 'topology'];
 
-
-/** The first problem with the tool arguments, or null when they are usable. */
+// The first problem with the tool arguments, or null when they are usable.
 function argumentError(sceneId: unknown, diagramType: string, mermaidSource: unknown): string | null {
   if (!sceneId || typeof sceneId !== 'string') return 'sceneId must be a string';
   if (!SUPPORTED_TYPES.includes(diagramType)) return `diagramType must be one of: ${SUPPORTED_TYPES.join(', ')}`;
@@ -58,7 +58,7 @@ function argumentError(sceneId: unknown, diagramType: string, mermaidSource: unk
   return null;
 }
 
-/** Placement defaults: 40,40 at 600x400 unless the caller says otherwise. */
+// Placement defaults: 40,40 at 600x400 unless the caller says otherwise.
 function graphBlock(args: Record<string, unknown>, state: GraphState, size = { width: 600, height: 400 }) {
   return {
     id: (args.blockId as string) || `uml-${Date.now()}`,
@@ -91,7 +91,7 @@ interface CompiledDiagram {
   note?: string;
 }
 
-/** Mermaid text or a topology, compiled to graph state; the error is for the model to read and fix. */
+// Mermaid text or a topology, compiled to graph state; the error is for the model to read and fix.
 function compileDiagram(args: Record<string, unknown>, diagramType: string): CompiledDiagram | { error: string } {
   if (diagramType === 'topology') {
     const compiled = compileTopology(args.topology);
@@ -126,6 +126,6 @@ export async function executeGenerateUmlDiagram(args: Record<string, unknown>, f
       data: { message: `Compiled and saved a ${diagramType} diagram with ${compiled.state.nodes.length} nodes to scene ${sceneId}.${compiled.note ?? ''}`, version: saved.version },
     };
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    return { success: false, error: errorMessage(err) };
   }
 }

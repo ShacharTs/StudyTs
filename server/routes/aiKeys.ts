@@ -56,3 +56,9 @@ aiKeysRouter.delete('/ai/keys/:provider', route(async (req: Request, res: Respon
   vaultService.removeKey(provider);
   res.status(200).json({ ok: true });
 }));
+
+// Settings → Storage & data "Reset all": forget every saved key (the env-variable keys are not ours to remove).
+aiKeysRouter.delete('/ai/keys', route(async (_req: Request, res: Response) => {
+  vaultService.purge();
+  res.status(200).json({ ok: true });
+}));

@@ -8,6 +8,8 @@ interface TimelineControl {
   onProgress?: (ms: number) => void;
   // The builder rests on frame 0 (before step 1's animation) until play is pressed; the lecture page autoplays step 1.
   holdFrameZero?: boolean;
+  // Gives a tween-less first step a play length; only the studio sets it.
+  holdFirstMs?: number;
   isPlaying?: boolean;
   // Plays only this slice of the current step (ms from the step start), once or looping, then calls onPartEnd.
   part?: PartRange | null;
@@ -145,22 +147,16 @@ function playStepOne(current: StepTimeline, state: TransportState, startedFromZe
 // Reset at step 1 changes no index, so nothing else would stop the animation or return it to the start.
 function restartAtStepOne(
   current: StepTimeline,
-  holdFrameZero: boolean,
+  svg: SVGSVGElement | null,
+  spec: VisualSpec,
   startedFromZero: { current: boolean },
   previousIndex: { current: number },
   onProgress?: (ms: number) => void,
 ): void {
   startedFromZero.current = false;
   previousIndex.current = 0;
-  const action = settleAction({
-    index: 0,
-    previous: 0,
-    restOnFrameZero: holdFrameZero,
-    animatedStart: (current.boundaries[0] ?? 0) > 0,
-    atRest: false,
-    playing: false,
-  });
-  runSettle(current.timeline, action, 0);
+  if (svg) applyStepPresence(svg, spec, 0);
+  seekPaused(current.timeline, 0);
   onProgress?.(0);
 }
 
@@ -189,6 +185,7 @@ function scrubTo(current: StepTimeline, state: TransportState, speed: number): v
 }
 
 interface TransportRefs {
+  svg: SVGSVGElement | null;
   startedFromZero: { current: boolean };
   previousIndex: { current: number };
   wasPlaying: { current: boolean };
@@ -202,7 +199,10 @@ interface TransportRefs {
 function applyStartControls(current: StepTimeline | null, next: TransportState, changed: (...keys: TransportKey[]) => boolean, refs: TransportRefs): void {
   if (!current) return;
   if (changed('rate')) current.timeline.speed = next.rate;
-  if (changed('resetCount') && next.resetCount > 0) restartAtStepOne(current, refs.holdFrameZero, refs.startedFromZero, refs.previousIndex, refs.onProgress);
+  if (changed('resetCount') && next.resetCount > 0) {
+    restartAtStepOne(current, refs.svg, next.spec, refs.startedFromZero, refs.previousIndex, refs.onProgress);
+    return;
+  }
   if (changed('stepRequest') && next.stepRequest > 0) startCurrentStep(current, next);
   applyResume(current, next, changed);
   if (changed('isPlaying', 'currentIndex', 'spec')) playStepOne(current, next, refs.startedFromZero, refs.onProgress);
@@ -269,7 +269,7 @@ export function useStepTimeline(incomingSpec: VisualSpec, svgRef: RefObject<SVGS
       if (!frame) frame = requestAnimationFrame(flush);
       watchPart(built.current, latest.current, ms);
     };
-    const result = buildStepTimeline(svgRef.current, spec, onTime);
+    const result = buildStepTimeline(svgRef.current, spec, onTime, latest.current.holdFirstMs);
     built.current = result;
     // A rebuilt spec keeps the step the viewer is on; the first build starts from 0 so step 1 can autoplay.
     previousIndex.current = hasBuilt.current ? latest.current.currentIndex : 0;
@@ -302,6 +302,7 @@ export function useStepTimeline(incomingSpec: VisualSpec, svgRef: RefObject<SVGS
     seen.current = next;
     const changed = (...keys: TransportKey[]) => transportChanged(previous, next, keys);
     const refs: TransportRefs = {
+      svg: svgRef.current,
       startedFromZero,
       previousIndex,
       wasPlaying,

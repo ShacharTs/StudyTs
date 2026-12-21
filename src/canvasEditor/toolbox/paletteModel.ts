@@ -3,18 +3,24 @@ import type { ToolboxItem, PaletteChip } from './toolboxTypes';
 export type { PaletteChip };
 
 export interface PaletteItem extends ToolboxItem {
+  /** Resolved display text for the current language. */
+  label: string;
   categoryId: string;
   categoryTitle: string;
 }
 
-/** 0 exact, 1 prefix, 2 substring, 3 subsequence, null no match. */
+function isSubsequence(field: string, q: string): boolean {
+  let at = 0;
+  for (const ch of field) if (ch === q[at]) at++;
+  return at === q.length;
+}
+
+// 0 exact, 1 prefix, 2 substring, 3 subsequence, null no match.
 function fieldScore(field: string, q: string): number | null {
   if (field === q) return 0;
   if (field.startsWith(q)) return 1;
   if (field.includes(q)) return 2;
-  let at = 0;
-  for (const ch of field) if (ch === q[at]) at++;
-  return at === q.length ? 3 : null;
+  return isSubsequence(field, q) ? 3 : null;
 }
 
 function itemScore(item: PaletteItem, q: string): number | null {

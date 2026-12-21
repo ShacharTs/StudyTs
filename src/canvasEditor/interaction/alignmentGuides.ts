@@ -1,11 +1,11 @@
 import type { Rect } from '@core/geometry/geometryPrimitives';
 
 // Tight on purpose: a guide should only appear where the edges already coincide, not while the box is still drifting.
-export const GUIDE_TOLERANCE_MM = 0.5;
+const GUIDE_TOLERANCE_MM = 0.5;
 
 type Axis = 'x' | 'y';
 
-export interface GapSpan {
+interface GapSpan {
   from: number;
   to: number;
   mm: number;
@@ -33,7 +33,7 @@ function anchorsOf(lane: Lane): number[] {
   return [lane.start, lane.start + lane.size / 2, lane.start + lane.size];
 }
 
-/** Space between two boxes along the perpendicular axis; null when they overlap there. */
+// Space between two boxes along the perpendicular axis; null when they overlap there.
 function gapBetween(moving: Lane, other: Lane): GapSpan | null {
   const movingEnd = moving.start + moving.size;
   const otherEnd = other.start + other.size;

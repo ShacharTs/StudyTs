@@ -1,10 +1,10 @@
-// src/ai/chat/runToolCallRound.ts
 /**
  * Executes one round of tool calls returned by the AI provider: parses each
  * call's JSON arguments, confirms source-editing calls with the user, runs
  * the tool, and
  * appends the resulting messages to displayMessages/activeMessages.
  */
+import { ATTACHMENT_READ_FAILED, ATTACHMENT_SOURCE_RULE } from '@core/shared/attachmentReading';
 import { AI_TEXT } from '../../i18n/dictionary';
 import { log } from '../../core/logger';
 import { AiMessage } from '@core/shared/aiTypes';
@@ -12,6 +12,7 @@ import { executeUnifiedTool } from '@ai/tools';
 import { toolLabel } from './toolLabels';
 import { describeSuccess, describeFailure } from './describeToolRun';
 import type { DisplayMessage, ToolDetail } from './aiConnectionDefaults';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 export interface ToolCall {
   id: string;
@@ -21,7 +22,7 @@ export interface ToolCall {
 const WRITE_TOOL_PREFIXES = ['content_editor_', 'source_editor_'];
 // Every tool that changes content. One missing here made a turn that edited a canvas read as "no change made".
 const WRITE_TOOL_NAMES = ['create_custom_canvas', 'apply_scene_ops', 'generate_uml_diagram'];
-export const isWriteTool = (name: string) => WRITE_TOOL_NAMES.includes(name) || WRITE_TOOL_PREFIXES.some((p) => name.startsWith(p));
+const isWriteTool = (name: string) => WRITE_TOOL_NAMES.includes(name) || WRITE_TOOL_PREFIXES.some((p) => name.startsWith(p));
 
 interface RunToolCallRoundParams {
   toolCalls: ToolCall[];
@@ -35,6 +36,7 @@ interface RunToolCallRoundParams {
   refreshRegistry: () => Promise<void>;
   onContentChanged?: () => void;
   stopRef: React.RefObject<boolean>;
+  onAttachmentRead?: () => void;
 }
 
 interface RunToolCallRoundResult {
@@ -55,7 +57,7 @@ function parseArguments(toolCall: ToolCall): { args: Record<string, unknown>; er
       raw: toolCall.function.arguments,
       error: String(err),
     });
-    return { args: {}, error: err instanceof Error ? err.message : String(err) };
+    return { args: {}, error: errorMessage(err) };
   }
 }
 
@@ -81,7 +83,7 @@ function reportMalformedArguments(p: RunToolCallRoundParams, round: Round, toolC
   });
 }
 
-/** Source edits modify the app's own code, so the first one needs the user's OK. Returns whether to proceed. */
+// Source edits modify the app's own code, so the first one needs the user's OK. Returns whether to proceed.
 function confirmSourceEdit(p: RunToolCallRoundParams, toolCall: ToolCall, args: Record<string, unknown>): boolean {
   if (!toolCall.function.name.startsWith('source_editor_') || p.sourceEditConfirmed) return true;
   const confirmed = window.confirm(
@@ -105,6 +107,19 @@ Continue?`
 // Scene and UML edits change what the open page shows too, so every write tool refreshes the view.
 const affectsRegistry = isWriteTool;
 
+function toolDetailOf(name: string, args: Record<string, unknown>, toolResult: { data?: unknown; error?: string }, durationMs: number): ToolDetail {
+  return {
+    toolName: name,
+    rawArgs: args,
+    resultData: toolResult.data,
+    error: toolResult.error,
+    durationMs,
+    sqlQuery: typeof args.sql === 'string' ? args.sql : undefined,
+    sceneId: typeof args.sceneId === 'string' ? args.sceneId : undefined,
+    topicId: typeof args.topicId === 'string' ? args.topicId : undefined,
+  };
+}
+
 async function runTool(p: RunToolCallRoundParams, round: Round, toolCall: ToolCall, args: Record<string, unknown>): Promise<void> {
   const name = toolCall.function.name;
   const start = performance.now();
@@ -121,16 +136,11 @@ async function runTool(p: RunToolCallRoundParams, round: Round, toolCall: ToolCa
     }
   }
 
-  const toolDetail: ToolDetail = {
-    toolName: name,
-    rawArgs: args,
-    resultData: toolResult.data,
-    error: toolResult.error,
-    durationMs,
-    sqlQuery: typeof args.sql === 'string' ? args.sql : undefined,
-    sceneId: typeof args.sceneId === 'string' ? args.sceneId : undefined,
-    topicId: typeof args.topicId === 'string' ? args.topicId : undefined,
-  };
+  const attachmentRead = name.startsWith('mcp__') && name.endsWith('__studyts_read') && args.what === 'attachment';
+  if (attachmentRead) p.onAttachmentRead?.();
+  const toolDetail = attachmentRead
+    ? toolDetailOf(name, { what: args.what }, { error: toolResult.error }, durationMs)
+    : toolDetailOf(name, args, toolResult, durationMs);
 
   p.setDisplayMessages((prev) => prev.map((m) => (m.id === p.statusId ? { ...m, content: '__status__executing' } : m)));
   showToolLine(
@@ -142,6 +152,10 @@ async function runTool(p: RunToolCallRoundParams, round: Round, toolCall: ToolCa
     toolDetail
   );
   tellModel(p, toolCall, toolResult);
+  if (!toolResult.success && name.startsWith('mcp__') &&
+    (toolResult.error?.includes(ATTACHMENT_READ_FAILED) || attachmentRead)) {
+    throw new Error(toolResult.error ?? ATTACHMENT_SOURCE_RULE);
+  }
 }
 
 async function runOne(p: RunToolCallRoundParams, round: Round, toolCall: ToolCall): Promise<void> {

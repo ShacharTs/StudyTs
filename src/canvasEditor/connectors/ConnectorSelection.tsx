@@ -1,4 +1,4 @@
-import type React from 'react';
+import { cssVariables } from '@core/theme/cssVariables';
 import styles from './BoundEdgeSelection.module.css';
 import { useLineCurveDrag, useEdgeEndpointDrag } from './useConnectorDrags';
 import { curveControlPoint, bezierMidpoint } from './connectorGeometry';
@@ -22,7 +22,7 @@ export function CurveHandleEl({
     <div
       title="Drag to Curve Line"
       className={`${styles.handle} ${styles.curve}`}
-      style={{ '--l': `${leftPct}%`, '--t': `calc(${topPct}% + ${curvature}mm)`, '--z': inverseZoom } as React.CSSProperties}
+      style={cssVariables({ '--l': `${leftPct}%`, '--t': `calc(${topPct}% + ${curvature}mm)`, '--z': inverseZoom })}
       onPointerDown={startCurveDrag}
     />
   );
@@ -50,7 +50,7 @@ function EndpointHandleEl({
     <div
       title={end === 'source' ? 'Drag to move start point' : 'Drag to move end point'}
       className={`${styles.handle} ${styles.endpoint}`}
-      style={{ '--l': `${leftPct}%`, '--t': `${topPct}%`, '--z': inverseZoom } as React.CSSProperties}
+      style={cssVariables({ '--l': `${leftPct}%`, '--t': `${topPct}%`, '--z': inverseZoom })}
       onPointerDown={startEndpointDrag}
     />
   );

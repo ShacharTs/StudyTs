@@ -1,6 +1,8 @@
 .menu {
+  left: var(--x);
+  top: var(--y);
   position: fixed;
-  z-index: 10000;
+  z-index: var(--z-popover);
   min-width: 200px;
   padding: 4px;
   background: var(--color-surface-3);
@@ -21,7 +23,7 @@
   background: none;
   border: none;
   border-radius: 6px;
-  text-align: left;
+  text-align: start;
   color: var(--text-1);
   cursor: pointer;
 }

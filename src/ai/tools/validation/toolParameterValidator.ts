@@ -56,7 +56,7 @@ export function validateWeekParams(
 
 type Section = 'lectures' | 'practice';
 
-/** Practice/exercise sections are recognised by name; anything else is lectures. */
+// Practice/exercise sections are recognised by name; anything else is lectures.
 function readSection(raw: unknown): Section {
   if (typeof raw !== 'string') return 'lectures';
   const lower = raw.toLowerCase();
@@ -101,7 +101,7 @@ function courseBody(rawCourse: Record<string, unknown>) {
   const color = normalizeColor(rawCourse.color, '#06b6d4');
   const rawCode = typeof rawCourse.code === 'string' ? rawCourse.code.trim() : '';
   return {
-    code: rawCode || `CS-${Math.floor(100 + Math.random() * 900)}`,
+    ...(rawCode ? { code: rawCode } : {}),
     title: normalizeLocalized(rawCourse.title, { key: 'ai.toolDefaults.courseTitle' }),
     subtitle: normalizeLocalized(rawCourse.subtitle, { key: 'ai.toolDefaults.courseSubtitle' }),
     description: normalizeLocalized(rawCourse.description, { key: 'ai.toolDefaults.courseDescription' }),
@@ -131,7 +131,6 @@ export function validateCourseParams(
   return { valid: true, sanitized };
 }
 
-export type { LocalizedObject, ToolParamValidationResult as ValidationResult } from './paramNormalizers';
 export {
   normalizeLocalized,
   normalizeSlug,

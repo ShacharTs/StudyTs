@@ -10,7 +10,7 @@ const DEFAULTS = {
   timeoutMs: 8000,
   cacheTtlMs: 3600_000, // 1 hour
   mode: 'prompt', // 'prompt' | 'auto' | 'off'
-  channel: 'release', // 'release' | 'commit'
+  channel: 'release', // release or per-change channel
   stateDirName: '.update',
   keepBackups: 3,
   maxZipBytes: 150_000_000, // 150MB
@@ -28,9 +28,15 @@ const DEFAULTS = {
   userContentDirs: ['data/'],
 };
 
+// STUDYTS_UPDATE_REPO when it looks like owner/name, otherwise the default repo.
+function readRepo(env) {
+  const raw = env.STUDYTS_UPDATE_REPO;
+  const customRepo = raw && typeof raw === 'string' ? raw.trim() : '';
+  return REPO_PATTERN.test(customRepo) ? customRepo : DEFAULTS.repo;
+}
+
 function readUpdateConfig(env = process.env) {
-  const customRepo = env.STUDYTS_UPDATE_REPO && typeof env.STUDYTS_UPDATE_REPO === 'string' ? env.STUDYTS_UPDATE_REPO.trim() : '';
-  const repo = REPO_PATTERN.test(customRepo) ? customRepo : DEFAULTS.repo;
+  const repo = readRepo(env);
 
   const rawMode = (env.STUDYTS_AUTO_UPDATE || '').toLowerCase();
   const mode = rawMode === 'auto' || rawMode === 'off' ? rawMode : 'prompt';
@@ -47,6 +53,6 @@ function readUpdateConfig(env = process.env) {
 }
 
 module.exports = {
-  DEFAULTS,
   readUpdateConfig,
+  DEFAULT_ALLOWED_DOWNLOAD_HOSTS: DEFAULTS.allowedDownloadHosts,
 };

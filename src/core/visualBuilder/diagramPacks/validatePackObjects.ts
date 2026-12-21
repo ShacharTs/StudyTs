@@ -18,9 +18,9 @@ import {
   checkLocalizedLabel,
   checkNumberIn,
   checkUnknownFields,
-  isRecord,
   packIssue,
 } from './validatePackPrimitives';
+import { isRecord } from '../../shared/valueHelpers';
 import { validatePackSvg } from './validatePackSvg';
 
 const PRESET_SHAPES = SHAPE_PRESETS.map((preset) => preset.shape);

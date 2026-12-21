@@ -6,18 +6,22 @@
 import { useState, useEffect } from 'react';
 import type { SettingsTabId } from '../components/settings/AppSettingsModal';
 import { SOURCE_EDITING_STORAGE } from '../ai/chat/aiConnectionDefaults';
-import { getStoredItem, setStoredItem } from '../ai/userConfigStorage';
+import { readPref, writePref } from '@core/shared/prefs';
 import { STORAGE_KEYS } from '@core/shared/storageKeys';
 
 const SIDEBAR_OPEN_STORAGE = STORAGE_KEYS.sidebarOpen;
 
 export function useAppShellState() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(
-    () => getStoredItem(SIDEBAR_OPEN_STORAGE) !== 'false'
+    // Without a saved choice, start closed on narrow windows so the content is not squeezed.
+    () => {
+      const saved = readPref(SIDEBAR_OPEN_STORAGE);
+      return saved === null ? window.innerWidth > 640 : saved !== 'false';
+    }
   );
 
   useEffect(() => {
-    setStoredItem(SIDEBAR_OPEN_STORAGE, String(isSidebarOpen));
+    writePref(SIDEBAR_OPEN_STORAGE, String(isSidebarOpen));
   }, [isSidebarOpen]);
   const [expandedWeeks, setExpandedWeeks] = useState<Record<string, boolean>>({});
   const [isPatchNotesOpen, setIsPatchNotesOpen] = useState(false);
@@ -25,12 +29,12 @@ export function useAppShellState() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>('appearance');
   const [sourceEditingEnabled, setSourceEditingEnabledState] = useState(
-    () => getStoredItem(SOURCE_EDITING_STORAGE) === 'true'
+    () => readPref(SOURCE_EDITING_STORAGE) === 'true'
   );
 
   const setSourceEditingEnabled = (enabled: boolean) => {
     setSourceEditingEnabledState(enabled);
-    setStoredItem(SOURCE_EDITING_STORAGE, String(enabled));
+    writePref(SOURCE_EDITING_STORAGE, String(enabled));
   };
 
   return {

@@ -7,7 +7,9 @@ export interface AiFailure {
   log?: { message: string; fields?: Record<string, unknown> };
 }
 
-/** Maps whatever the provider call threw to the HTTP response (and log entry) the proxy should produce. */
+const isAbortError = (err: unknown) => err instanceof DOMException && err.name === 'AbortError';
+
+// Maps whatever the provider call threw to the HTTP response (and log entry) the proxy should produce.
 export function describeAiFailure(err: unknown, state: { timedOut: boolean; clientAborted: boolean }): AiFailure {
   if (state.timedOut) {
     return {
@@ -16,7 +18,7 @@ export function describeAiFailure(err: unknown, state: { timedOut: boolean; clie
       log: { message: 'AI provider request timed out' },
     };
   }
-  if (state.clientAborted || (err instanceof DOMException && err.name === 'AbortError')) {
+  if (state.clientAborted || isAbortError(err)) {
     return { status: 499, body: { error: 'Request aborted' } };
   }
   if (err instanceof AiProviderError) {

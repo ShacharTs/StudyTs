@@ -1,13 +1,17 @@
 import { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
+import { Table } from 'lucide-react';
+import { IconButton } from '../../components/designNext/ui/IconButton';
+import { useTranslation } from '@i18n';
 import { insertTable, clampTableDim, MAX_TABLE_ROWS, MAX_TABLE_COLS } from './insertTable';
-import ribbon from './Ribbon.module.css';
+import { Button } from '../../components/designNext/ui/Button';
 import styles from './TableSizePicker.module.css';
 
 const GRID_ROWS = 8;
 const GRID_COLS = 8;
 
 export function TableSizePicker() {
+  const { val } = useTranslation();
   const [open, setOpen] = useState(false);
   const [hover, setHover] = useState({ rows: 2, cols: 2 });
   const [rows, setRows] = useState(3);
@@ -44,18 +48,16 @@ export function TableSizePicker() {
 
   return (
     <div className={styles.anchor}>
-      <button
+      <IconButton
         id="insert-table"
-        className={ribbon.buttonSmall}
         ref={buttonRef}
+        icon={Table}
         onClick={toggle}
-        title="Insert Table"
+        label={val({ key: 'canvasBlocks.table.insert' })}
         aria-expanded={open}
-      >
-        Table
-      </button>
+      />
       {open ? createPortal(
-        <div ref={popoverRef} className={styles.popover} style={pos} role="dialog" aria-label="Table size">
+        <div ref={popoverRef} className={styles.popover} style={pos} role="dialog" aria-label={val({ key: 'canvasBlocks.table.size' })}>
           <div className={styles.grid} onMouseLeave={() => setHover({ rows: 0, cols: 0 })}>
             {Array.from({ length: GRID_ROWS * GRID_COLS }, (_, i) => {
               const r = Math.floor(i / GRID_COLS) + 1;
@@ -65,7 +67,7 @@ export function TableSizePicker() {
                 <button
                   key={i}
                   type="button"
-                  aria-label={`${r} by ${c}`}
+                  aria-label={val({ key: 'canvasBlocks.table.cellLabel' }).replace('{rows}', String(r)).replace('{cols}', String(c))}
                   className={lit ? `${styles.cell} ${styles.lit}` : styles.cell}
                   onMouseEnter={() => setHover({ rows: r, cols: c })}
                   onClick={() => insert(r, c)}
@@ -77,7 +79,7 @@ export function TableSizePicker() {
           <div className={styles.custom}>
             <input
               type="number"
-              aria-label="Rows"
+              aria-label={val({ key: 'canvasBlocks.table.rows' })}
               min={1}
               max={MAX_TABLE_ROWS}
               value={rows}
@@ -86,13 +88,13 @@ export function TableSizePicker() {
             <span>×</span>
             <input
               type="number"
-              aria-label="Columns"
+              aria-label={val({ key: 'canvasBlocks.table.columns' })}
               min={1}
               max={MAX_TABLE_COLS}
               value={cols}
               onChange={(e) => setCols(clampTableDim(e.target.valueAsNumber, MAX_TABLE_COLS))}
             />
-            <button className={ribbon.buttonSmall} onClick={() => insert(rows, cols)}>Insert</button>
+            <Button size="sm" onClick={() => insert(rows, cols)}>Insert</Button>
           </div>
           {error ? <div className={styles.error}>{error}</div> : null}
         </div>,

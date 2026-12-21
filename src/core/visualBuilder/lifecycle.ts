@@ -1,4 +1,4 @@
-import type { VisualSpec } from '../types/visualSpec';
+import type { StepVisualSpec as VisualSpec } from '../types/visualSpec';
 import { blocksOf } from './blocks';
 
 export type Lifecycle = 'before' | 'live' | 'gone';

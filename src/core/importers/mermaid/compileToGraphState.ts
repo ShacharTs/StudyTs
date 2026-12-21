@@ -19,8 +19,8 @@ const DEFAULT_BOUNDS: LayoutBounds = { width: 800, height: 500 };
 const ROW_HEIGHT = 120;
 const NODE_MARGIN_TOP = 60;
 
-function computeDepths(diagram: ParsedDiagram): Map<string, number> {
-  const depth = new Map<string, number>();
+// For each node, the nodes that must be placed before it.
+function dependencies(diagram: ParsedDiagram): Map<string, Set<string>> {
   // Top-down: inheritance edge Child -> Parent means Child depends on Parent,
   // so Parent should be assigned first (lower y) — but Kahn's with from=dep puts
   // dep earlier if we treat incoming edges as prerequisites. Reverse direction
@@ -36,6 +36,12 @@ function computeDepths(diagram: ParsedDiagram): Map<string, number> {
       if (incoming.has(edge.to)) incoming.get(edge.to)!.add(edge.from);
     }
   }
+  return incoming;
+}
+
+function computeDepths(diagram: ParsedDiagram): Map<string, number> {
+  const depth = new Map<string, number>();
+  const incoming = dependencies(diagram);
 
   const remaining = new Set(diagram.nodes.map((n) => n.id));
   let currentDepth = 0;

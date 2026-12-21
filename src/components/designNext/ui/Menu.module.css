@@ -1,0 +1,102 @@
+.wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.menu {
+  position: fixed;
+  inset-block-start: var(--menu-top, 0);
+  inset-inline-start: var(--menu-start, auto);
+  inset-inline-end: var(--menu-end, auto);
+  max-height: var(--menu-max-height, calc(100vh / var(--ui-zoom, 1) - var(--menu-top, 0px) - 8px));
+  max-width: calc(100vw / var(--ui-zoom, 1) - 16px);
+  overflow-y: auto;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 180px;
+  padding: var(--space-1);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  box-shadow: var(--shadow-menu);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.section + .section {
+  margin-block-start: var(--space-1);
+  padding-block-start: var(--space-1);
+  border-block-start: 1px solid var(--color-hairline);
+}
+
+.sectionTitle {
+  padding: var(--space-1) var(--space-2);
+  color: var(--color-ink-subtle);
+  font: var(--type-label-micro-caps);
+  text-transform: uppercase;
+}
+
+.label {
+  flex: 1 1 auto;
+}
+
+.hint {
+  color: var(--color-ink-subtle);
+  font: var(--type-mono-status);
+}
+
+.unchecked {
+  visibility: hidden;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 28px;
+  padding-inline: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink);
+  font: var(--type-body-small);
+  text-align: start;
+  cursor: pointer;
+}
+
+.item:hover:not(:disabled),
+.item:focus-visible {
+  background: var(--state-hover);
+  outline: none;
+}
+
+.item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-ink-subtle);
+}
+
+.danger,
+.danger .icon {
+  color: var(--color-danger);
+}
+
+.nested .item {
+  padding-inline-start: calc(var(--space-2) + 14px + var(--space-2));
+}
+
+.turned {
+  transform: rotate(90deg);
+}

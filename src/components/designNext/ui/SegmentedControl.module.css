@@ -1,0 +1,45 @@
+/* Figma SegmentedControl: segments on a well, the chosen one raised on surface-1. */
+.seg {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-workspace-well);
+}
+
+.button {
+  height: 24px;
+  padding-inline: 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-subtle);
+  font: var(--type-label-button);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--motion-color), color var(--motion-color);
+}
+
+.button:hover {
+  color: var(--color-ink);
+}
+
+.button[aria-pressed='true'] {
+  border-color: var(--color-hairline);
+  background: var(--color-surface-1);
+  color: var(--color-ink);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .button {
+    transition: none;
+  }
+}

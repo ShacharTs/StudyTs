@@ -45,7 +45,7 @@ const signedArea = (pts: Point[]): number =>
     return sum + (p.x * q.y - q.x * p.y);
   }, 0) / 2;
 
-/** Indices of the convex vertices (the tips); reflex vertices such as a star's valleys or a callout's tail base are skipped. */
+// Indices of the convex vertices (the tips); reflex vertices such as a star's valleys or a callout's tail base are skipped.
 function convexIndices(pts: Point[]): number[] {
   const orientation = Math.sign(signedArea(pts)) || 1;
   return pts.map((_, i) => i).filter((i) => {
@@ -57,7 +57,7 @@ function convexIndices(pts: Point[]): number[] {
   });
 }
 
-/** At most `max` indices, spread evenly over the list. */
+// At most `max` indices, spread evenly over the list.
 function spreadEvenly(indices: number[], max: number): number[] {
   if (indices.length <= max) return indices;
   return Array.from({ length: max }, (_, k) => indices[Math.floor((k * indices.length) / max)]);
@@ -67,13 +67,30 @@ function spreadEvenly(indices: number[], max: number): number[] {
  * Connection ports chosen by role: the convex tips (ids v0...), plus edge midpoints (m0...) only on small convex
  * shapes (4 sides or fewer). Never more than 8, and never a reflex vertex, so a star has 5 ports, not 20.
  */
+// On a non-convex outline (callout, package tab), the middles of the long straight sides between two outer
+// corners, so a connector can meet a side head-on instead of only at a corner.
+function longSideMids(pts: Point[], tips: number[], c: Point): Anchor[] {
+  const isTip = new Set(tips);
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  const minLen = 0.25 * Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+  return pts.flatMap((p, i) => {
+    const j = (i + 1) % pts.length;
+    const q = pts[j];
+    if (!isTip.has(i) || !isTip.has(j) || Math.hypot(q.x - p.x, q.y - p.y) < minLen) return [];
+    const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+    return [{ id: `m${i}`, x: m.x, y: m.y, normal: unit(c, m) }];
+  });
+}
+
 export function polygonAnchors(vertices: Point[], w: number, h: number): Anchor[] {
   const pts = scaled(vertices, w, h);
   const c = centroid(pts);
   const tips = convexIndices(pts);
   const convex = tips.length === pts.length;
   const verts = spreadEvenly(tips, MAX_PORTS).map((i) => ({ id: `v${i}`, x: pts[i].x, y: pts[i].y, normal: unit(c, pts[i]) }));
-  if (!convex || pts.length > SMALL_POLYGON) return verts;
+  if (!convex) return [...verts, ...longSideMids(pts, tips, c).slice(0, Math.max(0, MAX_PORTS - verts.length))];
+  if (pts.length > SMALL_POLYGON) return verts;
   const mids = pts.map((p, i) => {
     const q = pts[(i + 1) % pts.length];
     const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
@@ -82,7 +99,7 @@ export function polygonAnchors(vertices: Point[], w: number, h: number): Anchor[
   return [...verts, ...mids];
 }
 
-/** Distance factor t >= 0 where the ray c + t*dir crosses segment a-b, or null when it misses or runs parallel. */
+// Distance factor t >= 0 where the ray c + t*dir crosses segment a-b, or null when it misses or runs parallel.
 function raySegmentT(c: Point, dir: Point, a: Point, b: Point): number | null {
   const e = { x: b.x - a.x, y: b.y - a.y };
   const denom = dir.x * e.y - dir.y * e.x;

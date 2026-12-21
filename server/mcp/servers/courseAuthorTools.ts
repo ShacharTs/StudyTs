@@ -1,23 +1,220 @@
+import { isStepSpec } from '../../../src/core/validation/visualSpec/visualSpecKind.js';
 import fs from 'fs/promises';
 import fsSync from 'fs';
 import path from 'path';
 import { validateCatalogJson, validateSceneJson } from '../../../src/core/validation/topicJsonSchema.js';
 import { validateBlocks } from '../../../src/core/validation/blocks/validateBlocks.js';
-import { checkVisualSpecForPublish } from '../../../src/core/validation/visualSpec/visualSpecPublishCheck.js';
-import { checkVisualSpec } from '../../../src/core/validation/visualSpec/visualSpecJson.js';
-import { compileStoryboard } from '../../../src/core/storyboard/compileStoryboard.js';
-import { finalizeBuilderSpec } from '../../../src/core/visualBuilder/builderFinalize.js';
-import { visualLectureInputProblems, withDefaultTweens } from './visualLectureInput.js';
+import { validateStoredScene } from '../../../src/core/validation/blocks/validateStoredScene.js';
+import { applySingleSceneOp, pruneDanglingConnectorsEverywhere, type SceneMutationState } from '../../routes/sceneOpsApplier.js';
+import { VISUAL_SPEC_DESCRIPTION } from '../../../src/core/aiTools/visualLectureGuide.js';
+import { auditVisualSpec, buildVisualLectureSpec } from '../../../src/core/aiTools/visualLectureSpec.js';
+import { readSceneOps, aiSceneOpsProblem, type AiSceneOp } from '../../../src/core/aiTools/sceneOpsInput.js';
+import type { ManualSceneOp } from '../../../src/core/types/canvasScene.js';
 import { compileTopology } from '../../../src/core/canvasBlocks/compileTopology.js';
+import { sceneBlocks, scenePages } from '../../../src/core/canvasBlocks/sceneBlocks.js';
+import { isEmptyPageBody, isPageBodyShape, pageBodyPlainText } from '../../../src/core/canvasBlocks/pageBody.js';
+import { attachmentTypeOf } from '../../../src/core/shared/topicAttachment.js';
+import {
+  assertValidExtension,
+  isDocumentExtension,
+  safeDocumentName,
+  sanitizeUploadFilename,
+  validateSlug,
+} from '../../../vite-plugins/uploadValidation.js';
+import { createContentStore, type ContentStore } from '../../utils/contentStore.js';
+import type { McpToolDefinition } from './BaseMcpServer.js';
 
 type Args = Record<string, unknown>;
 type Localized = { en: string } & Record<string, string>;
-type CatalogEntry = { id: string; title: Localized; description: Localized };
+type CatalogEntry = {
+  id: string;
+  title: Localized;
+  description: Localized;
+  type?: string;
+  attachments?: Array<Record<string, unknown>>;
+};
 type CatalogWeek = { title: Localized; lectures: CatalogEntry[]; practice: CatalogEntry[] };
 type Catalog = Record<string, CatalogWeek>;
 
+const LOCALIZED = {
+  description: 'Plain string, or an object with an en text plus any other language codes',
+  oneOf: [{ type: 'string' }, { type: 'object' }],
+};
+
+const attachmentSource = {
+  type: 'object',
+  description: 'For file-based writes, supply the verified source arguments from studyts_read.',
+};
+
+// MCP schemas of the course-authoring tools, served by studyTsServer (upsert_course, upsert_lecture, upsert_animated_lecture).
+export const COURSE_AUTHOR_TOOLS: McpToolDefinition[] = [
+  {
+    name: 'upsert_course',
+    description:
+      'Creates a course. With lecture and weekKey, adds or replaces its catalog entry.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Lowercase kebab-case course id, e.g. computer-networking' },
+        title: { type: 'string', description: 'Course title (required to create)' },
+        code: { type: 'string' },
+        subtitle: { type: 'string' },
+        description: { type: 'string' },
+        icon: { type: 'string' },
+        color: { type: 'string' },
+        accent: { type: 'string' },
+        badge: { type: 'string' },
+        weekKey: { type: 'string', description: 'With lecture: e.g. week-1' },
+        weekTitle: LOCALIZED,
+        section: { type: 'string', enum: ['lectures', 'practice'] },
+        lecture: {
+          type: 'object',
+          properties: { id: { type: 'string' }, title: LOCALIZED, description: LOCALIZED },
+          required: ['id', 'title', 'description'],
+        },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'upsert_lecture',
+    description:
+      'Creates or updates one lecture (notes, summaries, study guides, written decks/presentations, or Canvas pages — use this instead of upsert_animated_lecture unless the user wants a video/step-by-step animated explanation). Prefer Word-like `scene.pages[].body` (TipTap `doc` JSON with inline `$...$` LaTeX) for prose; reserve `pages[].blocks` for optional text boxes (non-empty `richText`), drawings (`shape`), UML/diagrams (`graph`, `automata`, `connector`), images, and embeds. A page is A4 (794x1123). Pass `title` to also list the lecture in the course.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        courseId: { type: 'string' },
+        weekKey: { type: 'string', description: 'e.g. week-1' },
+        topicId: { type: 'string', description: 'Lecture folder id, lowercase kebab-case' },
+        section: { type: 'string', enum: ['lectures', 'practice'], description: "Defaults to 'lectures'" },
+        sourceAttachment: attachmentSource,
+        title: { type: 'string', description: 'Also lists the lecture in the course (no upsert_course call needed)' },
+        description: { type: 'string', description: 'Optional description when title is provided' },
+        weekTitle: LOCALIZED,
+        content: {
+          type: 'array', minItems: 1,
+          items: {
+            type: 'object',
+            properties: { title: { type: 'string', pattern: '\\S' } },
+            required: ['title', 'concept', 'whatChanged', 'why'],
+          },
+        },
+        scene: {
+          type: 'object',
+          description:
+            'Canvas scene. Put Word-like prose in `pages[].body` (TipTap `{ type: "doc", content: [...] }` with inline single-backslash `$...$` LaTeX; never embed raw `image` tags inside `body`). Always use native vector blocks in `pages[].blocks` for shapes, connectors, and diagrams (never Python/PIL PNGs by default); empty `richText` blocks are stripped. Minimal fields — `shape`: `{ id, kind: "shape", shape, label, x, y, width, height }`; `connector`: `{ id, kind: "connector", fromBlockId, toBlockId }`; `graph`: `{ id: "g1", kind: "graph", x: 60, y: 320, width: 520, height: 260, state: { nodes: [{ id: "a", label: "Start", x: 40, y: 40 }], edges: [{ id: "e1", from: "a", to: "b", label: "next" }] } }`. Fall back to `kind: "image"` only if native block validation or rendering actually fails.',
+        },
+        patch: {
+          type: 'array',
+          items: { type: 'object' },
+          description: 'apply_scene_ops operations.',
+        },
+        topology: {
+          type: 'object',
+          properties: {
+            devices: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string', description: 'Unique, e.g. r1' },
+                  type: { type: 'string', enum: ['router', 'switch', 'firewall', 'server', 'pc', 'cloud', 'hub', 'database'] },
+                  label: { type: 'string', description: 'Shown under the icon; defaults to id' },
+                  zone: { type: 'string', description: 'Zone id this device sits in' },
+                },
+                required: ['id', 'type'],
+              },
+            },
+            links: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { from: { type: 'string' }, to: { type: 'string' }, label: { type: 'string' } },
+                required: ['from', 'to'],
+              },
+            },
+            zones: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: { id: { type: 'string' }, label: { type: 'string' } },
+                required: ['id'],
+              },
+            },
+          },
+          required: ['devices'],
+        },
+        blockId: { type: 'string' },
+        x: { type: 'number' },
+        y: { type: 'number' },
+      },
+      required: ['courseId', 'weekKey', 'topicId'],
+    },
+  },
+  {
+    name: 'upsert_animated_lecture',
+    description:
+      'Writes a video/step-by-step animated lecture (model.json). Only use when the user asks for an animation or step-by-step visual explanation; for notes, summaries, study guides, or presentations use upsert_lecture. Read studyts_read what=guide first.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        courseId: { type: 'string' },
+        weekKey: { type: 'string' },
+        topicId: { type: 'string', description: 'Lecture folder id' },
+        section: { type: 'string', enum: ['lectures', 'practice'] },
+        title: { type: 'string', description: 'Also lists the lecture in the course (no upsert_course call needed)' },
+        description: { type: 'string', description: 'Catalog line; defaults to title' },
+        weekTitle: { type: 'string', description: 'Only for a new week; defaults to a title made from the week key' },
+        sourceAttachment: attachmentSource,
+        spec: { type: 'object', description: VISUAL_SPEC_DESCRIPTION },
+      },
+      required: ['courseId', 'weekKey', 'topicId', 'spec'],
+    },
+  },
+  {
+    name: 'import_course_file',
+    description:
+      'Copies or moves a local file (e.g., generated presentation, PDF, or image) into the course assets folder (DATA_ROOT/data/<courseId>/assets/<topicId>/) atomically and returns its asset URL for attaching to the topic.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        courseId: { type: 'string', description: 'Lowercase kebab-case course id' },
+        topicId: { type: 'string', description: 'Lowercase kebab-case topic/lecture id' },
+        sourcePath: { type: 'string', description: 'Absolute path to the source file on disk' },
+        mode: { type: 'string', enum: ['copy', 'move'], description: "Defaults to 'copy'" },
+        filename: { type: 'string', description: 'Optional target filename (defaults to sourcePath basename)' },
+      },
+      required: ['courseId', 'topicId', 'sourcePath'],
+    },
+  },
+  {
+    name: 'add_lesson',
+    description:
+      'Creates or updates a lesson entry in catalog.json (defaults to lessonType "document") and optionally attaches an imported asset path/filePath to it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        courseId: { type: 'string' },
+        weekKey: { type: 'string', description: 'e.g. week-1' },
+        topicId: { type: 'string', description: 'Lowercase kebab-case lesson id' },
+        section: { type: 'string', enum: ['lectures', 'practice'] },
+        title: LOCALIZED,
+        description: LOCALIZED,
+        weekTitle: LOCALIZED,
+        lessonType: { type: 'string', enum: ['document', 'lecture'], description: "Defaults to 'document'" },
+        attachmentPath: { type: 'string', description: 'Asset URL returned by import_course_file (e.g. /assets/...)' },
+        filePath: { type: 'string', description: 'Alias for attachmentPath' },
+        attachmentName: { type: 'string', description: 'Display name for the attachment' },
+        sizeBytes: { type: 'number' },
+      },
+      required: ['courseId', 'weekKey', 'topicId', 'title'],
+    },
+  },
+];
+
 // Lowercase kebab only: this is what keeps every path the tools build inside data/.
 const SEGMENT = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const MAX_PATCH_OPS = 1000;
 const SECTIONS = ['lectures', 'practice'];
 const CONTENT_FIELDS = ['title', 'concept', 'whatChanged', 'why'];
 const COURSE_DEFAULTS = { icon: 'BookOpen', color: 'rgba(99, 102, 241, 0.15)', accent: '#6366f1', badge: 'Course', subtitle: '' };
@@ -43,15 +240,36 @@ function localized(label: string, value: unknown): Localized {
   return { ...Object.fromEntries(texts), en: record.en };
 }
 
-function missingContentField(step: unknown): string | undefined {
-  const record = (step ?? {}) as Record<string, unknown>;
-  return CONTENT_FIELDS.find((field) => typeof record[field] !== 'string' || !(record[field] as string).trim());
+function receivedKeys(value: unknown): string {
+  return value && typeof value === 'object' ? Object.keys(value).slice(0, 20).join(', ') || '(none)' : '(none)';
 }
 
 function assertContent(content: unknown): void {
-  if (!Array.isArray(content) || content.length === 0) throw new Error('content must be a non-empty array of steps');
-  const bad = content.findIndex((step) => missingContentField(step));
-  if (bad >= 0) throw new Error(`content[${bad}] is missing a non-empty "${missingContentField(content[bad])}"`);
+  if (!Array.isArray(content) || content.length === 0) {
+    throw new Error(`content must be a non-empty array of steps (received keys: ${receivedKeys(content)})`);
+  }
+  for (const [index, step] of content.entries()) {
+    const record: Args = step && typeof step === 'object' && !Array.isArray(step) ? step : {};
+    const missing = CONTENT_FIELDS.find((field) => !Object.hasOwn(record, field) ||
+      typeof record[field] !== 'string' || !record[field].trim());
+    if (missing) {
+      throw new Error(`content[${index}] is missing a non-empty "${missing}" (received keys: ${receivedKeys(step)})`);
+    }
+  }
+}
+
+type Placed = { y?: number; height?: number };
+
+// Appends the block `make` builds (from the blocks it goes under) to the last page of a paged scene, else to the flat list.
+function withNetworkBlock(scene: Record<string, unknown>, make: (blocks: Placed[]) => Placed): Record<string, unknown> {
+  const pages = scenePages(scene) as Array<Record<string, unknown>> | null;
+  if (!pages) {
+    const blocks = sceneBlocks(scene) as Placed[];
+    return { ...scene, blocks: [...blocks, make(blocks)] };
+  }
+  const last = pages[pages.length - 1];
+  const blocks = (Array.isArray(last.blocks) ? last.blocks : []) as Placed[];
+  return { ...scene, blocks: [], pages: [...pages.slice(0, -1), { ...last, blocks: [...blocks, make(blocks)] }] };
 }
 
 function sceneWithId(scene: unknown, fallbackId: string): unknown {
@@ -59,7 +277,7 @@ function sceneWithId(scene: unknown, fallbackId: string): unknown {
   return scene;
 }
 
-/** The graph block for a compiled topology: the caller's id and position, else a fresh id placed under the existing blocks. */
+// The graph block for a compiled topology: the caller's id and position, else a fresh id placed under the existing blocks.
 function networkBlock(args: Args, compiled: Exclude<ReturnType<typeof compileTopology>, { error: string }>, blocks: Array<{ y?: number; height?: number }>) {
   const below = Math.max(0, ...blocks.map((b) => (b.y ?? 0) + (b.height ?? 0)));
   return {
@@ -75,22 +293,17 @@ function networkBlock(args: Args, compiled: Exclude<ReturnType<typeof compileTop
 
 /** The course-authoring tools, bound to a data folder (injectable so tests can use a temp dir).
  *  Every result carries the absolute dataDir, so a caller can see which copy of StudyTs it wrote to. */
-export function createCourseAuthorTools(dataDir: string) {
+// Writes go through the content store; with a database it re-imports the course, so reads see the change at once.
+export function createCourseAuthorTools(dataDir: string, store: ContentStore = createContentStore(dataDir)) {
   const courseDir = (courseId: string) => path.join(dataDir, courseId);
   const relative = (file: string) => path.relative(dataDir, file).split(path.sep).join('/');
 
-  async function writeJson(file: string, value: unknown): Promise<void> {
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    // Write to a .tmp sibling first: the data/ watcher ignores .tmp, so it never reseeds a half-written file.
-    const tmp = `${file}.tmp`;
-    await fs.writeFile(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf-8');
-    await fs.rename(tmp, file);
-  }
+  const writeJson = (courseId: string, file: string, value: unknown): Promise<void> => store.save(courseId, [{ file, value }]);
 
   function requireCourse(courseId: string): string {
     const dir = courseDir(courseId);
     if (!fsSync.existsSync(path.join(dir, 'course.json'))) {
-      throw new Error(`Course '${courseId}' does not exist; create it with create_course first`);
+      throw new Error(`Course '${courseId}' does not exist; create it with upsert_course first`);
     }
     return dir;
   }
@@ -123,8 +336,63 @@ export function createCourseAuthorTools(dataDir: string) {
       if (args[key] !== undefined) course[key] = String(args[key]);
     }
     if (!course.title.trim()) throw new Error('title is required');
-    await writeJson(file, course);
+    await writeJson(id, file, course);
     return { dataDir, written: [relative(file)] };
+  }
+
+  function isEmptyRichTextBlock(block: unknown): boolean {
+    if (!block || typeof block !== 'object') return false;
+    const b = block as Record<string, unknown>;
+    if (b.kind !== 'richText') return false;
+    if (typeof b.body === 'string') return b.body.trim().length === 0;
+    if (b.body && typeof b.body === 'object') {
+      return Object.values(b.body as Record<string, unknown>).every((v) => typeof v !== 'string' || v.trim().length === 0);
+    }
+    return true;
+  }
+
+  function normalizeSceneForSave(rawScene: Record<string, unknown>): Record<string, unknown> {
+    const next: Record<string, unknown> = { ...rawScene };
+    if (Array.isArray(next.blocks)) {
+      next.blocks = next.blocks.filter((b) => !isEmptyRichTextBlock(b));
+    }
+    if (Array.isArray(next.pages)) {
+      next.pages = next.pages.map((p) => {
+        if (!p || typeof p !== 'object') return p;
+        const page = { ...(p as Record<string, unknown>) };
+        if (Array.isArray(page.blocks)) {
+          page.blocks = page.blocks.filter((b) => !isEmptyRichTextBlock(b));
+        }
+        if (isPageBodyShape(page.body) && !isEmptyPageBody(page.body) && page.plainText === undefined) {
+          page.plainText = pageBodyPlainText(page.body);
+        }
+        return page;
+      });
+    }
+    return next;
+  }
+
+  function validateLectureScene(args: Args, topicId: string) {
+    const rawScene = sceneWithId(args.scene, topicId);
+    const check = validateSceneJson(rawScene);
+    if (!check.valid) throw new Error(`Invalid scene: ${check.error}`);
+    const scene = normalizeSceneForSave(rawScene as Record<string, unknown>);
+    const pages = Array.isArray(scene.pages) ? (scene.pages as Array<Record<string, unknown>>) : [];
+    const hasBlocks = sceneBlocks(scene).length > 0
+      || pages.some((page) => Array.isArray(page.blocks) && page.blocks.length > 0);
+    const hasBody = pages.some((page) => isPageBodyShape(page.body) && !isEmptyPageBody(page.body));
+    if (args.content === undefined && args.topology === undefined && !hasBlocks && !hasBody) {
+      throw new Error('Invalid scene: scene must include at least one block or non-empty page body');
+    }
+    const allBlocks = [
+      ...(Array.isArray(scene.blocks) ? scene.blocks : []),
+      ...pages.flatMap((page) => (Array.isArray(page.blocks) ? page.blocks : [])),
+    ];
+    if (allBlocks.length > 0) {
+      const blockErr = validateBlocks(allBlocks as never);
+      if (blockErr) throw new Error(`Invalid scene block: ${blockErr}`);
+    }
+    return scene;
   }
 
   async function writeLecture(args: Args) {
@@ -133,59 +401,48 @@ export function createCourseAuthorTools(dataDir: string) {
     const topicDir = path.join(dir, segment('weekKey', args.weekKey), sectionOf(args.section), topicId);
     if (args.content === undefined && args.scene === undefined) throw new Error('Provide content, scene, or both');
 
-    const written: string[] = [];
+    const files = [];
     if (args.content !== undefined) {
       assertContent(args.content);
-      await writeJson(path.join(topicDir, 'content.json'), args.content);
-      written.push(relative(path.join(topicDir, 'content.json')));
+      files.push({ file: path.join(topicDir, 'content.json'), value: args.content });
     }
     if (args.scene !== undefined) {
-      const scene = sceneWithId(args.scene, topicId);
-      const check = validateSceneJson(scene);
-      if (!check.valid) throw new Error(`Invalid scene: ${check.error}`);
-      await writeJson(path.join(topicDir, 'scene.json'), scene);
-      written.push(relative(path.join(topicDir, 'scene.json')));
+      files.push({ file: path.join(topicDir, 'scene.json'), value: validateLectureScene(args, topicId) });
     }
-    return { dataDir, written, next: 'Call add_lecture_to_course_list so the lecture gets a proper title and description, then confirm with mcp__studyts-mcp__list_lectures (the database follows about a second after the files while the app server runs).' };
-  }
-
-  /** The spec to save: a storyboard goes through the app's own compiler (layout, arrows, blocks, bubbles); a raw spec is checked and finalized like a step maker edit. */
-  function lectureSpec(args: Args): unknown {
-    if (args.storyboard !== undefined) {
-      const compiled = compileStoryboard(args.storyboard);
-      if (!compiled.spec) throw new Error(`Invalid storyboard: ${compiled.problems.join('; ')}`);
-      return compiled.spec;
+    await store.save(String(args.courseId), files);
+    const written = files.map((f) => relative(f.file));
+    if (args.title !== undefined) {
+      const listed = await listInCatalog(args);
+      written.push(listed);
+      return { dataDir, written, next: 'Confirm with studyts_read with what=lectures.' };
     }
-    if (args.spec === undefined) throw new Error('Give a storyboard (preferred) or a spec');
-    const parsed = checkVisualSpec(withDefaultTweens(args.spec));
-    const input = parsed.spec ? visualLectureInputProblems(parsed.spec) : [];
-    if (!parsed.spec || parsed.problems.length + input.length > 0) throw new Error(`Invalid visual lecture: ${[...parsed.problems, ...input].join('; ')}`);
-    // The step maker edits builder.blocks and regenerates tweens from them, so the saved spec gets the same tweens the maker would write.
-    return finalizeBuilderSpec(parsed.spec);
+    return { dataDir, written, next: 'Call upsert_course (with a lecture entry) so the lecture gets a proper title and description, then confirm with studyts_read with what=lectures.' };
   }
 
   async function writeVisualLecture(args: Args) {
     const dir = requireCourse(segment('courseId', args.courseId));
     const topicDir = path.join(dir, segment('weekKey', args.weekKey), sectionOf(args.section), segment('topicId', args.topicId));
-    const checked = checkVisualSpecForPublish(lectureSpec(args));
-    if (!checked.spec || checked.problems.length > 0) throw new Error(`Invalid visual lecture: ${checked.problems.join('; ')}`);
+    const checked = buildVisualLectureSpec(args);
+    if ('error' in checked) throw new Error(checked.error);
     const file = path.join(topicDir, 'model.json');
-    await writeJson(file, checked.spec);
-    const blocks = checked.spec.steps.reduce((total, step) => total + (step.builder?.blocks?.length ?? 0), 0);
-    const stats = { steps: checked.spec.steps.length, elements: checked.spec.elements.length, blocks, editable: blocks > 0 };
-    if (args.title === undefined) return { dataDir, written: [relative(file)], ...stats, next: 'Call add_lecture_to_course_list so the lecture gets a proper title and description, then confirm with mcp__studyts-mcp__list_lectures.' };
-    const listed = await listInCatalog(args, dir);
-    return { dataDir, written: [relative(file), listed], ...stats, next: 'Confirm with mcp__studyts-mcp__list_lectures.' };
+    await writeJson(String(args.courseId), file, checked.spec);
+    const stats = isStepSpec(checked.spec) ? { elements: checked.spec.elements.length, steps: checked.spec.steps.length } : { elements: checked.spec.elements.length, motions: checked.spec.motions.length, narrations: checked.spec.narrations.length };
+    const audit = auditVisualSpec(checked.spec);
+    if (args.title === undefined) return { dataDir, written: [relative(file)], ...stats, audit, next: 'Call upsert_course (with a lecture entry) so the lecture gets a proper title and description, then confirm with studyts_read with what=lectures.' };
+    const listed = await listInCatalog(args);
+    return { dataDir, written: [relative(file), listed], ...stats, audit, next: 'Confirm with studyts_read with what=lectures.' };
   }
 
-  /** One call instead of two: a title on a saved lecture lists it in the course. A new week gets its key as a title unless weekTitle is given. */
-  async function listInCatalog(args: Args, dir: string): Promise<string> {
+  /** One call instead of two: a title on a saved lecture lists it in the course. */
+  async function listInCatalog(args: Args): Promise<string> {
     const weekKey = segment('weekKey', args.weekKey);
-    const known = Boolean((await readCatalog(dir))[weekKey]);
-    const weekTitle = args.weekTitle ?? (known ? undefined : weekKey.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()));
     const lecture = { id: args.topicId, title: args.title, description: args.description ?? args.title };
-    const done = await updateCatalog({ courseId: args.courseId, weekKey, section: args.section, weekTitle, lecture });
+    const done = await updateCatalog({ courseId: args.courseId, weekKey, section: args.section, weekTitle: args.weekTitle, lecture });
     return done.written[0];
+  }
+
+  function titleFromKey(weekKey: string): string {
+    return weekKey.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
   }
 
   async function updateCatalog(args: Args) {
@@ -200,7 +457,8 @@ export function createCourseAuthorTools(dataDir: string) {
     };
 
     const catalog = await readCatalog(dir);
-    const week = catalog[weekKey] ?? { title: localized('weekTitle', args.weekTitle), lectures: [], practice: [] };
+    // A new week without weekTitle is titled from its key ("week-2" becomes "Week 2").
+    const week = catalog[weekKey] ?? { title: localized('weekTitle', args.weekTitle ?? titleFromKey(weekKey)), lectures: [], practice: [] };
     if (args.weekTitle !== undefined) week.title = localized('weekTitle', args.weekTitle);
     week[section] = [...week[section].filter((e) => e.id !== entry.id), entry];
     catalog[weekKey] = week;
@@ -208,11 +466,11 @@ export function createCourseAuthorTools(dataDir: string) {
     const check = validateCatalogJson(catalog);
     if (!check.valid) throw new Error(`Invalid catalog: ${check.error}`);
     const file = path.join(dir, 'catalog.json');
-    await writeJson(file, catalog);
-    return { dataDir, written: [relative(file)], next: 'Confirm with mcp__studyts-mcp__list_lectures that the lecture appears; the database follows about a second later.' };
+    await writeJson(String(args.courseId), file, catalog);
+    return { dataDir, written: [relative(file)], next: 'Confirm with studyts_read with what=lectures that the lecture appears.' };
   }
 
-  /** Adds one network diagram (devices, links, zones) as a graph block under the existing blocks of a lecture's scene. */
+  /** Adds one network diagram (devices, links, zones) as a graph block under the existing blocks (of the last page, if paged). */
   async function addNetworkDiagram(args: Args) {
     const dir = requireCourse(segment('courseId', args.courseId));
     const topicId = segment('topicId', args.topicId);
@@ -220,18 +478,186 @@ export function createCourseAuthorTools(dataDir: string) {
     const compiled = compileTopology(args.topology);
     if ('error' in compiled) throw new Error(compiled.error);
 
-    const scene = (fsSync.existsSync(sceneFile) ? JSON.parse(await fs.readFile(sceneFile, 'utf-8')) : { id: topicId, blocks: [] }) as { blocks?: Array<{ y?: number; height?: number }> };
-    const blocks = Array.isArray(scene.blocks) ? scene.blocks : [];
-    const block = networkBlock(args, compiled, blocks);
-    const invalid = validateBlocks([block as never]);
-    if (invalid) throw new Error(`Compiled diagram failed validation: ${invalid}`);
-
-    const next = sceneWithId({ ...scene, blocks: [...blocks, block] }, topicId);
+    const scene = (fsSync.existsSync(sceneFile) ? JSON.parse(await fs.readFile(sceneFile, 'utf-8')) : { id: topicId, blocks: [] }) as Record<string, unknown>;
+    const next = sceneWithId(withNetworkBlock(scene, (blocks) => {
+      const block = networkBlock(args, compiled, blocks);
+      const invalid = validateBlocks([block as never]);
+      if (invalid) throw new Error(`Compiled diagram failed validation: ${invalid}`);
+      return block;
+    }), topicId);
     const check = validateSceneJson(next);
     if (!check.valid) throw new Error(`Invalid scene: ${check.error}`);
-    await writeJson(sceneFile, next);
+    await writeJson(String(args.courseId), sceneFile, next);
     return { dataDir, written: [relative(sceneFile)], devices: compiled.state.nodes.length, links: compiled.state.edges.length, merged: compiled.merged };
   }
 
-  return { listCourses, createCourse, writeLecture, writeVisualLecture, updateCatalog, addNetworkDiagram };
+  // upsert_course: a lecture entry edits the lecture list, otherwise the course is created.
+  async function saveCourse(args: Args) {
+    if (args.lecture !== undefined) return updateCatalog({ ...args, courseId: args.id });
+    return createCourse(args);
+  }
+
+  // Applies scene ops to the saved scene.json with the same applier and checks as the app's canvas save route.
+  // Read and checked like the app's apply_scene_ops (shared layer), then capped.
+  function patchOps(raw: unknown): ManualSceneOp[] {
+    const ops: AiSceneOp[] = readSceneOps(raw);
+    if (ops.length === 0 || ops.length > MAX_PATCH_OPS) throw new Error(`patch limit: send 1–${MAX_PATCH_OPS} scene ops`);
+    const problem = aiSceneOpsProblem(ops, 'patch');
+    if (problem) throw new Error(problem);
+    return ops as ManualSceneOp[];
+  }
+
+  function applyPatch(scene: Record<string, unknown>, ops: ManualSceneOp[]): Record<string, unknown> {
+    const state: SceneMutationState = {
+      // A paged scene keeps its blocks only in its pages; an old flat copy next to them is dropped.
+      blocks: (scenePages(scene) ? [] : sceneBlocks(scene)).map((block) => ({ ...block })),
+      sceneNodes: { ...(scene.nodes as SceneMutationState['sceneNodes']) },
+      pages: scene.pages as SceneMutationState['pages'],
+    };
+    ops.forEach((op, index) => {
+      const problem = applySingleSceneOp(op, state);
+      if (problem) throw new Error(`Op ${index}: ${problem}`);
+    });
+    pruneDanglingConnectorsEverywhere(state);
+    const blocks = state.blocks;
+    const invalid = validateStoredScene({ blocks, pages: state.pages, nodes: state.sceneNodes });
+    if (invalid) throw new Error(`Invalid scene after patch: ${invalid}`);
+    return { ...scene, nodes: state.sceneNodes, blocks, ...(state.pages?.length ? { pages: state.pages } : {}) };
+  }
+
+  async function patchScene(args: Args) {
+    const dir = requireCourse(segment('courseId', args.courseId));
+    const sceneFile = path.join(dir, segment('weekKey', args.weekKey), sectionOf(args.section), segment('topicId', args.topicId), 'scene.json');
+    if (!fsSync.existsSync(sceneFile)) throw new Error('This lecture has no scene.json to patch; send `scene` first');
+    const ops = patchOps(args.patch);
+    const next = applyPatch(JSON.parse(await fs.readFile(sceneFile, 'utf-8')), ops);
+    const check = validateSceneJson(next);
+    if (!check.valid) throw new Error(`Invalid scene: ${check.error}`);
+    await writeJson(String(args.courseId), sceneFile, next);
+    return { dataDir, written: [relative(sceneFile)], patched: ops.length };
+  }
+
+  // upsert_lecture: content/scene first, then the diagram, so a diagram lands in the scene just written.
+  async function saveLecture(args: Args) {
+    const steps = [
+      { keys: ['content', 'scene'], run: writeLecture },
+      { keys: ['patch'], run: patchScene },
+      { keys: ['topology'], run: addNetworkDiagram },
+    ].filter(({ keys }) => keys.some((key) => args[key] !== undefined));
+    if (steps.length === 0) throw new Error('Provide content, scene, patch, topology, or a mix');
+    const results: Array<{ written?: string[]; next?: string; devices?: number; links?: number; merged?: unknown }> = [];
+    for (const { run } of steps) results.push(await run(args));
+    const written = new Set(results.flatMap((result) => result.written ?? []));
+    return { dataDir, ...results[results.length - 1], written: [...written], next: results.find((result) => result.next)?.next ?? 'Confirm with studyts_read with what=lectures.' };
+  }
+
+  async function importCourseFile(args: Args) {
+    const courseId = segment('courseId', args.courseId);
+    const topicId = segment('topicId', args.topicId);
+    validateSlug(courseId);
+    validateSlug(topicId);
+    requireCourse(courseId);
+
+    const sourcePath = typeof args.sourcePath === 'string' ? args.sourcePath.trim() : '';
+    if (!sourcePath || !path.isAbsolute(sourcePath)) {
+      throw new Error('Please provide the absolute local disk path to the file you want to import.');
+    }
+    const stat = await fs.stat(sourcePath).catch(() => null);
+    if (!stat || !stat.isFile()) {
+      throw new Error(`Source file does not exist or is not a regular file: ${sourcePath}`);
+    }
+
+    const mode = args.mode === 'move' ? 'move' : 'copy';
+    const rawFilename = typeof args.filename === 'string' && args.filename.trim() ? args.filename.trim() : path.basename(sourcePath);
+    const extension = assertValidExtension(rawFilename);
+    const generatedName = isDocumentExtension(extension)
+      ? safeDocumentName(rawFilename)
+      : sanitizeUploadFilename(rawFilename);
+
+    const destDir = path.join(courseDir(courseId), 'assets', topicId);
+    await fs.mkdir(destDir, { recursive: true });
+    const destPath = path.join(destDir, generatedName);
+    const tmpPath = path.join(destDir, `.tmp-${process.pid}-${Date.now()}-${generatedName}`);
+
+    await fs.copyFile(sourcePath, tmpPath);
+    try {
+      await fs.rename(tmpPath, destPath);
+    } catch (err) {
+      await fs.rm(tmpPath, { force: true }).catch(() => {});
+      throw err;
+    }
+    if (mode === 'move') {
+      await fs.unlink(sourcePath);
+    }
+
+    const assetUrl = `/assets/${courseId}/${topicId}/${generatedName}`;
+    return {
+      dataDir,
+      courseId,
+      topicId,
+      mode,
+      path: assetUrl,
+      destPath: relative(destPath),
+      sizeBytes: stat.size,
+      attachment: {
+        name: rawFilename,
+        filePath: assetUrl,
+        sizeBytes: stat.size,
+        uploadedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  async function addLesson(args: Args) {
+    const courseId = segment('courseId', args.courseId);
+    const weekKey = segment('weekKey', args.weekKey);
+    const topicId = segment('topicId', args.topicId);
+    const section = sectionOf(args.section) as 'lectures' | 'practice';
+    const dir = requireCourse(courseId);
+    const lessonType = args.lessonType === 'lecture' ? 'lecture' : 'document';
+    const filePath = typeof args.attachmentPath === 'string' && args.attachmentPath.trim()
+      ? args.attachmentPath.trim()
+      : typeof args.filePath === 'string' && args.filePath.trim()
+        ? args.filePath.trim()
+        : undefined;
+
+    const entry: CatalogEntry = {
+      id: topicId,
+      title: localized('title', args.title),
+      description: localized('description', args.description ?? args.title),
+      ...(lessonType === 'document' ? { type: 'file' } : {}),
+    };
+
+    if (filePath) {
+      const name = typeof args.attachmentName === 'string' && args.attachmentName.trim()
+        ? args.attachmentName.trim()
+        : path.basename(filePath);
+      const ext = path.extname(name || filePath).replace(/^\./, '').toLowerCase();
+      const type = attachmentTypeOf(ext) ?? (ext || 'file');
+      entry.attachments = [
+        {
+          id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+          name,
+          type,
+          filePath,
+          uploadedAt: new Date().toISOString(),
+          sizeBytes: typeof args.sizeBytes === 'number' ? args.sizeBytes : 0,
+        },
+      ];
+    }
+
+    const catalog = await readCatalog(dir);
+    const week = catalog[weekKey] ?? { title: localized('weekTitle', args.weekTitle ?? titleFromKey(weekKey)), lectures: [], practice: [] };
+    if (args.weekTitle !== undefined) week.title = localized('weekTitle', args.weekTitle);
+    week[section] = [...week[section].filter((e) => e.id !== entry.id), entry];
+    catalog[weekKey] = week;
+
+    const check = validateCatalogJson(catalog);
+    if (!check.valid) throw new Error(`Invalid catalog: ${check.error}`);
+    const file = path.join(dir, 'catalog.json');
+    await writeJson(courseId, file, catalog);
+    return { dataDir, written: [relative(file)], lesson: entry };
+  }
+
+  return { listCourses, saveCourse, saveLecture, writeLecture, writeVisualLecture, importCourseFile, addLesson };
 }

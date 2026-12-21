@@ -1,3 +1,4 @@
+import { cssVariables } from '@core/theme/cssVariables';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useCanvasStore } from '@canvasStore';
 import { useTranslation } from '@i18n';
@@ -16,7 +17,7 @@ interface MenuRowProps {
   close: () => void;
 }
 
-/** One menu row; a row with a submenu shows its list in a flyout beside it. */
+// One menu row; a row with a submenu shows its list in a flyout beside it.
 function MenuRow({ item, flip, close }: MenuRowProps) {
   const pick = (entry: MenuItem) => {
     entry.run?.();
@@ -46,7 +47,7 @@ function MenuRow({ item, flip, close }: MenuRowProps) {
   );
 }
 
-/** Right-click on a selection shows node actions only; on empty canvas it shows canvas actions only. */
+// Right-click on a selection shows node actions only; on empty canvas it shows canvas actions only.
 function buildMenuItems(val: (input?: unknown) => string, anchor?: MenuAnchor): MenuEntry[] {
   return useCanvasStore.getState().selectedIds.length > 0 ? buildObjectMenu(val) : buildCanvasMenu(val, anchor);
 }
@@ -92,7 +93,7 @@ export function ContextMenuHost() {
     <div
       ref={ref}
       className={`${styles.menu} print-hide`}
-      style={{ left: xy.x, top: xy.y }}
+      style={cssVariables({ '--x': `${xy.x}px`, '--y': `${xy.y}px` })}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >

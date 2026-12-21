@@ -120,7 +120,7 @@ function storedColumnFractions(block: TidyBlock, cols: number): number[] | null 
   return valid ? (given as number[]) : null;
 }
 
-/** Column widths in px: the stored fractions, else content-sized (best fit) while auto-fit is on, else equal. */
+// Column widths in px: the stored fractions, else content-sized (best fit) while auto-fit is on, else equal.
 function columnWidths(block: TidyBlock, grid: unknown[][], cols: number): number[] {
   const stored = storedColumnFractions(block, cols);
   const texts = grid.map((row) => row.map(cellText));
@@ -129,7 +129,7 @@ function columnWidths(block: TidyBlock, grid: unknown[][], cols: number): number
   return fractions.map((w) => (block.width * w) / total);
 }
 
-/** Min fit: the narrowest table that holds every column's longest line on one line, never wider than the box it was given. */
+// Min fit: the narrowest table that holds every column's longest line on one line, never wider than the box it was given.
 function fitTableWidth(block: TidyBlock): number {
   const grid = tableGrid(block);
   const cols = tableCols(grid);
@@ -185,7 +185,7 @@ interface Placed {
   change: TidyChange;
 }
 
-/** Where a block's top goes: below everything above it in its column, closing gaps unless told not to. */
+// Where a block's top goes: below everything above it in its column, closing gaps unless told not to.
 function topOf(block: TidyBlock, above: Placed[], options: Required<Pick<TidyOptions, 'gap' | 'margin' | 'closeGaps'>>): number {
   if (above.length === 0) return options.closeGaps ? Math.min(block.y, options.margin) : block.y;
   const clear = Math.max(...above.map((p) => p.change.y + p.change.height + options.gap));
@@ -194,15 +194,13 @@ function topOf(block: TidyBlock, above: Placed[], options: Required<Pick<TidyOpt
 
 const DEFAULT_PAGE_HEIGHT = 1123;
 
-/**
- * Blocks that sit below the page bottom. A block that is first in its column stays even when too tall (it cannot go
- * anywhere better), so every page keeps something and a cascade over pages always ends.
- */
+// Blocks that sit below the page bottom. A block that is first in its column stays even when too tall (it cannot go
+// anywhere better), so every page keeps something and a cascade over pages always ends.
 function spilledBlocks(placed: Placed[], limit: number): Placed[] {
   return placed.filter((p, i) => p.change.y + p.change.height > limit && placed.slice(0, i).some((q) => sameColumn(q.block, p.block)));
 }
 
-/** Where blocks that leave the page land on the next one: stacked from the top margin, column by column. */
+// Where blocks that leave the page land on the next one: stacked from the top margin, column by column.
 function layoutOnNextPage(spilled: Placed[], rules: { gap: number; margin: number }): Map<string, TidyChange> {
   const moved = tidyLayout(spilled.map((p) => ({ ...p.block, ...p.change })), { gap: rules.gap, margin: rules.margin, closeGaps: true, fitText: false });
   return new Map(spilled.map((p) => [p.block.id, { ...p.change, ...moved.get(p.block.id), overflow: true }]));
@@ -224,13 +222,13 @@ export function tidyLayout(blocks: TidyBlock[], options: TidyOptions = {}): Map<
   return collectChanges(placed, leaving);
 }
 
-/** Blocks that no longer fit, with their place on the next page; empty when everything fits. */
+// Blocks that do not fit any more, with their place on the next page; empty when everything fits.
 function movesToNextPage(placed: Placed[], pageHeight: number, rules: { gap: number; margin: number }): Map<string, TidyChange> {
   const spilled = spilledBlocks(placed, pageHeight - rules.margin);
   return spilled.length > 0 ? layoutOnNextPage(spilled, rules) : new Map<string, TidyChange>();
 }
 
-/** Only what differs from the input: blocks leaving the page, and blocks whose y, width or height changed. */
+// Only what differs from the input: blocks leaving the page, and blocks whose y, width or height changed.
 function collectChanges(placed: Placed[], leaving: Map<string, TidyChange>): Map<string, TidyChange> {
   const changes = new Map<string, TidyChange>();
   for (const { block, change } of placed) {

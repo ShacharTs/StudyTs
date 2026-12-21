@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X, ArrowRight, ArrowLeft, Sparkles, BookOpen, Send, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { MCP_TEXT } from '../../i18n/dictionary';
 import '../../styles/mcpTutorial.css';
-import styles from './McpTutorialModal.module.css';
+import '../../styles/mcpSettings.css';
+import styles from './McpSettingsPanel.module.css';
 import type { TranslateFn } from '@i18n';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 interface TestStepProps {
   val: TranslateFn;
@@ -46,9 +48,9 @@ function TemplatesStep({ val }: { val: TranslateFn }) {
           <div className="mcp-template-grid">
             <div className="mcp-template-card">
               <div className={styles.cardTitle}>
-                <BookOpen size={14} color="var(--ac)" /> StudyTs-MCP
+                <BookOpen size={14} color="var(--ac)" aria-hidden="true" /> StudyTs-MCP
               </div>
-              <div className={styles.cardHint}>Starts automatically with the backend. Notebooks, course database and authoring tools.</div>
+              <div className={styles.cardHint}>{val(MCP_TEXT.templateHint)}</div>
             </div>
           </div>
         </div>
@@ -61,11 +63,13 @@ function IntroStep({ val }: { val: TranslateFn }) {
           <h3 className={styles.stepTitle}>{val(MCP_TEXT.step1Title)}</h3>
           <p className={`${styles.stepDesc} ${styles.lead}`}>{val(MCP_TEXT.step1Desc)}</p>
           <div className={styles.callout}>
-            <div className={styles.calloutTitle}>✨ Why MCP matters:</div>
+            <div className={styles.calloutTitle}>
+              <Sparkles size={12} aria-hidden="true" /> {val(MCP_TEXT.whyMcpTitle)}
+            </div>
             <ul className={styles.calloutList}>
-              <li>Local execution: All subprocesses run safely on your machine.</li>
-              <li>Zero AI lock-in: Works with Claude, GPT-4o, Gemini, DeepSeek.</li>
-              <li>Extensible: Easily build custom python/node tool bridges.</li>
+              <li>{val(MCP_TEXT.whyLocal)}</li>
+              <li>{val(MCP_TEXT.whyLockIn)}</li>
+              <li>{val(MCP_TEXT.whyExtensible)}</li>
             </ul>
           </div>
         </div>
@@ -84,6 +88,25 @@ export const McpTutorialModal: React.FC<McpTutorialModalProps> = ({ isOpen, onCl
   const [testStatus, setTestStatus] = useState<'idle' | 'sending' | 'success' | 'error'>('idle');
   const [testOutput, setTestOutput] = useState<string | null>(null);
 
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    cardRef.current?.focus();
+    // Capture phase + stopPropagation so Escape closes only this modal, not the settings modal behind it.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      previous?.focus?.();
+    };
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleTestSend = async () => {
@@ -95,7 +118,7 @@ export const McpTutorialModal: React.FC<McpTutorialModalProps> = ({ isOpen, onCl
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           serverId: 'studyts-mcp',
-          toolName: 'save_note_to_notebook',
+          toolName: 'upsert_note',
           args: { title: 'Tutorial Sandbox Note', content: testText, tags: ['tutorial', 'math'] },
         }),
       });
@@ -105,20 +128,28 @@ export const McpTutorialModal: React.FC<McpTutorialModalProps> = ({ isOpen, onCl
       setTestOutput(JSON.stringify(data.result, null, 2));
     } catch (err) {
       setTestStatus('error');
-      setTestOutput(err instanceof Error ? err.message : String(err));
+      setTestOutput(errorMessage(err));
     }
   };
 
   return (
     <div className="mcp-tutorial-backdrop" onClick={onClose}>
-      <div className="mcp-tutorial-modal" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={cardRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="mcp-tutorial-title"
+        tabIndex={-1}
+        className="mcp-tutorial-modal"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="mcp-tutorial-header">
-          <div className={styles.headerTitle}>
-            <Sparkles size={16} color="var(--ac)" />
+          <h2 className={styles.headerTitle} id="mcp-tutorial-title">
+            <Sparkles size={16} color="var(--ac)" aria-hidden="true" />
             {val(MCP_TEXT.tutorialTitle)}
-          </div>
-          <button type="button" className={`mcp-btn ${styles.closeBtn}`} onClick={onClose}>
-            <X size={14} />
+          </h2>
+          <button type="button" className={`mcp-btn ${styles.closeBtn}`} onClick={onClose} aria-label={val(MCP_TEXT.close)}>
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
 
@@ -138,11 +169,11 @@ export const McpTutorialModal: React.FC<McpTutorialModalProps> = ({ isOpen, onCl
 
         <div className="mcp-tutorial-footer">
           <button type="button" className="mcp-btn" disabled={step <= 1} onClick={() => setStep(step - 1)}>
-            <ArrowLeft size={13} /> {val(MCP_TEXT.prevStep)}
+            <ArrowLeft size={13} className="mcp-flip-rtl" aria-hidden="true" /> {val(MCP_TEXT.prevStep)}
           </button>
           {step < 3 ? (
             <button type="button" className="mcp-btn primary" onClick={() => setStep(step + 1)}>
-              {val(MCP_TEXT.nextStep)} <ArrowRight size={13} />
+              {val(MCP_TEXT.nextStep)} <ArrowRight size={13} className="mcp-flip-rtl" aria-hidden="true" />
             </button>
           ) : (
             <button type="button" className="mcp-btn primary" onClick={onClose}>

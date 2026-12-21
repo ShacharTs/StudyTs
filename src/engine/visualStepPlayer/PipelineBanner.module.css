@@ -83,7 +83,7 @@
 
 .stage[data-state='active'] .badge {
   background: var(--stage-color);
-  color: var(--on-accent, var(--color-on-primary));
+  color: var(--color-on-primary);
 }
 
 .stage[data-state='done'] {
@@ -93,4 +93,17 @@
 
 .stage[data-state='done'] .badge {
   background: color-mix(in srgb, var(--stage-color) 25%, transparent);
+}
+
+/* Next design: five or more stages scroll sideways instead of squeezing into one row. */
+@media screen {
+  :global([data-design='next']) .banner {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  :global([data-design='next']) .stage {
+    flex: 0 0 auto;
+    min-width: 140px;
+  }
 }

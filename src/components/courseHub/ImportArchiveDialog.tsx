@@ -1,14 +1,34 @@
 import React, { useEffect } from 'react';
-import { ModalShell } from '../ui/ModalShell';
+import { AppDialog, AppDialogTitle } from '../designNext/ui/AppDialog';
 import { useTranslation, HUB_TEXT } from '../../i18n';
-import { useArchiveImport, ArchiveImportConflictPolicy } from './useArchiveImport';
+import { useArchiveImport, ArchiveImportConflictPolicy, type ArchiveImportResult } from './useArchiveImport';
+import { fillText } from '../designNext/hub/fillText';
 import styles from './ImportArchiveDialog.module.css';
-import buttons from './courseHubButtons.module.css';
+import { Button } from '@components/designNext/ui/Button';
 
 interface ImportArchiveDialogProps {
   file: File;
   onClose: () => void;
   onImported: () => void;
+}
+
+// What the import added, and any question banks it could not add.
+function ImportDone({ result }: { result: ArchiveImportResult }) {
+  const { val } = useTranslation();
+  const problems = result.problems ?? [];
+  return (
+    <>
+      <p className={styles.desc}>
+        {fillText(val(HUB_TEXT.importDoneSummary), { courses: result.imported.length, sets: result.questionSets ?? 0, skipped: result.skipped.length })}
+      </p>
+      {problems.length > 0 && (
+        <div className={styles.desc} role="alert">
+          {val(HUB_TEXT.importExamProblems)}
+          <ul>{problems.map((problem) => <li key={problem}>{problem}</li>)}</ul>
+        </div>
+      )}
+    </>
+  );
 }
 
 export const ImportArchiveDialog: React.FC<ImportArchiveDialogProps> = ({
@@ -40,12 +60,12 @@ export const ImportArchiveDialog: React.FC<ImportArchiveDialogProps> = ({
   };
 
   return (
-    <ModalShell isOpen onClose={onClose} labelledBy="import-archive-title" maxWidth={460}>
+    <AppDialog open onOpenChange={onClose} width={460} initialFocus="dialog">
       <div className={styles.dialog}>
         <div className={styles.header}>
-          <h3 id="import-archive-title" className={styles.title}>
+          <AppDialogTitle className={styles.title}>
             {val(HUB_TEXT.importArchiveTitle)}
-          </h3>
+          </AppDialogTitle>
           {state.status === 'ready' && (
             <span className={styles.badge}>{getKindLabel(state.preview.kind)}</span>
           )}
@@ -103,29 +123,22 @@ export const ImportArchiveDialog: React.FC<ImportArchiveDialogProps> = ({
           </>
         )}
 
-        {state.status === 'done' && (
-          <p className={styles.desc}>
-            {val(HUB_TEXT.importAction)}: {state.result.imported.length} imported,{' '}
-            {state.result.skipped.length} skipped.
-          </p>
-        )}
+        {state.status === 'done' && <ImportDone result={state.result} />}
 
         <div className={styles.actions}>
-          <button type="button" onClick={onClose} className={buttons.secondary}>
+          <Button onClick={onClose}>
             {state.status === 'done' ? val(HUB_TEXT.close) : val(HUB_TEXT.cancel)}
-          </button>
+          </Button>
           {state.status === 'ready' && (
-            <button
-              type="button"
+            <Button variant="accent"
               onClick={confirm}
-              className={buttons.primary}
               autoFocus
             >
               {val(HUB_TEXT.importConfirm)}
-            </button>
+            </Button>
           )}
         </div>
       </div>
-    </ModalShell>
+    </AppDialog>
   );
 };

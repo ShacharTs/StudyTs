@@ -8,23 +8,8 @@
 */
 
 :root {
-  /* Set from the window size by installScreenScale: 1 on a 24 inch 1080p monitor, more on bigger screens. */
-  --ui-scale: 1;
-  --stage-pad: calc(12px * var(--ui-scale));
-  --bg-primary: #0a0a0b;
-  --bg-secondary: #141315;
-  --bg-card: rgba(20, 19, 21, 0.75);
-  --border-color: rgba(255, 255, 255, 0.08);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --text-primary: #e8e6e1;
-  --text-secondary: #a3a3a8;
 
-  --accent: #c98a3a;
-  --accent-bright: #dd9c47;
   --accent-danger: #e57468;
-  --on-accent: #0a0a0b; /* text on a filled accent surface; dark in both themes for contrast */
-  --on-danger: #ffffff; /* text on the filled danger surface */
-  --accent-green: #10b981;
 
   /* Categorical data-viz hues for diagrams that must tell several things apart (levels, clauses, states). */
   --viz-blue: #4f8cff;
@@ -34,36 +19,9 @@
   --viz-pink: #e86aa8;
   --viz-yellow: #e5c13a;
 
-  /* Nocturne design tokens */
-  --ac: #c98a3a;
-  --ac-hi: #dd9c47;
-  --ac-08: rgba(201, 138, 58, 0.08);
-  --ac-18: rgba(201, 138, 58, 0.18);
-  --ac-35: rgba(201, 138, 58, 0.35);
-  --ac-glow: rgba(201, 138, 58, 0.5);
-  --nf: #1b1b21;
-  --nsk: #c98a3a;
-  --grid: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
-
-  --surface-card: linear-gradient(180deg, #17171c, #131317);
-  --border-card: rgba(255, 255, 255, 0.075);
-  --border-hair: rgba(255, 255, 255, 0.055);
   --sticky-bg: #fde68a;
   --sticky-ink: #1f2937;
   --shape-fill: rgba(255, 255, 255, 0.05);
-  --text-1: #e8e6e1;
-  --text-2: #b9b9c2;
-  --text-3: #8e8e96;
-  --text-4: #5c5c64;
-  --radius: 8px;
-  --shadow-card: 0 8px 28px rgba(0, 0, 0, 0.5);
-
-  /* Preview player surfaces: the stage and the control rail swap with the theme like every other surface. */
-  --stage-bg: radial-gradient(ellipse 760px 300px at 50% 45%, #141419, #0b0b0e);
-  --rail-bg: #0b0b0e;
-  --rail-line: rgba(255, 255, 255, 0.07);
-  --rail-track: rgba(255, 255, 255, 0.14);
-  --rail-hairline: rgba(255, 255, 255, 0.12);
 
   /* Deprecated aliases – do not delete. Referenced directly by content data
      (e.g. data/complexity/week02/practice/dfs_3colorability/graph.config.ts
@@ -73,8 +31,9 @@
   --accent-purple: var(--accent-bright);
 
   --font-sans: 'Inter', Arial, 'Helvetica Neue', Helvetica, sans-serif;
-  --font-serif: 'Source Serif 4', Georgia, serif;
-  --font-mono: 'Fira Code', monospace;
+  /* Lesson page headings only. designTokens.css aliases --font-serif to Inter on screen, so headings get their own token.
+     System serifs only (Source Serif 4 is not bundled, the app runs offline); Times New Roman and David carry the Hebrew glyphs. */
+  --font-page-heading: 'Source Serif 4', 'Frank Ruhl Libre', 'Iowan Old Style', 'Palatino Linotype', Georgia, 'Times New Roman', 'David', serif;
 
   /* Type scale: body 1rem, ratio ~1.2. Use these tokens, never raw rem values. */
   --fs-micro: 0.625rem; /* 10px mono labels */
@@ -84,89 +43,111 @@
   --fs-md: 1rem; /* 16px body, inputs */
   --fs-lg: 1.125rem; /* 18px card titles */
   --fs-xl: 1.375rem; /* 22px section headings */
-  --fs-2xl: clamp(1.5rem, 1.2rem + 1vw, 1.875rem); /* page title */
   --lh-body: 1.6;
-  --lh-heading: 1.25;
 
-  --z-modal: 10050;
   --scrim: rgba(0, 0, 0, 0.7);
 
-  --radius-lg: 14px;
-  --radius-md: 10px;
 
   --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
   --duration-fast: 150ms;
-  --duration-base: 250ms;
 
   /* Every topic tile takes the accent chosen in Settings; the icon and badge say whether it opens the Canvas or
      the Step player. (--kind-canvas used to be a hue turned away from the accent, so Canvas topics ignored Settings.) */
   --kind-player: var(--ac);
   --kind-canvas: var(--ac);
 
-  --ui-scale: 1;
   --topbar-height: 48px;
   --ribbon-height: 72px;
+
+  /* Legacy aliases (old names for the Figma tokens). One home for them since 9G; print keeps its paper values below. */
+  --ac: var(--color-primary);
+  --ac-08: rgba(100, 120, 245, 0.09);
+  --ac-18: rgba(100, 120, 245, 0.19);
+  --ac-35: rgba(100, 120, 245, 0.38);
+  --ac-hi: var(--color-primary-hover);
+  --accent: var(--color-primary);
+  --accent-bright: var(--color-primary-hover);
+  --accent-green: var(--color-success);
+  --bg-card: var(--color-surface-2);
+  --bg-primary: var(--color-canvas);
+  --bg-secondary: var(--color-surface-1);
+  --border-card: var(--color-hairline);
+  --border-color: var(--color-hairline);
+  --border-hair: var(--color-hairline);
+  --border-subtle: var(--color-hairline);
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Consolas, monospace;
+  --font-serif: var(--font-display);
+  --grid: radial-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+  --nf: var(--color-surface-2);
+  --radius: 8px;
+  --radius-lg: 12px;
+  --radius-md: 8px;
+  --stage-bg: #000000;
+  --surface-card: linear-gradient(var(--color-surface-1), var(--color-surface-1));
+  --text-1: var(--color-ink);
+  --text-2: var(--color-ink-muted);
+  --text-3: var(--color-ink-subtle);
+  --text-4: var(--color-ink-tertiary);
+  --text-primary: var(--color-ink);
+  --text-secondary: var(--color-ink-subtle);
+  --z-modal: 10000;
 }
 
 :root[data-theme='light'] {
-  --bg-primary: #f6f5f2;
-  --bg-secondary: #ffffff;
-  --bg-card: rgba(255, 255, 255, 0.9);
-  --border-color: rgba(20, 19, 21, 0.1);
-  --border-subtle: rgba(20, 19, 21, 0.08);
-  --text-primary: #1c1b19;
-  --text-secondary: #57564f;
-
-  --surface-card: linear-gradient(180deg, #ffffff, #f7f6f3);
-  --border-card: rgba(20, 19, 21, 0.09);
-  --border-hair: rgba(20, 19, 21, 0.06);
   --sticky-bg: #fde68a;
   --sticky-ink: #1f2937;
   --shape-fill: rgba(0, 0, 0, 0.03);
-  --text-1: #1c1b19;
-  --text-2: #3f3e3a;
-  --text-3: #6b6a63;
-  --text-4: #97968e;
-  --shadow-card: 0 8px 28px rgba(28, 27, 25, 0.12);
-  --grid: radial-gradient(rgba(20, 19, 21, 0.06) 1px, transparent 1px);
-  --stage-bg: radial-gradient(ellipse 760px 300px at 50% 45%, #ffffff, #efeeea);
-  --rail-bg: #f6f5f2;
-  --rail-line: rgba(20, 19, 21, 0.08);
-  --rail-track: rgba(20, 19, 21, 0.14);
-  --rail-hairline: rgba(20, 19, 21, 0.16);
+
+  /* Light values of the legacy aliases. */
+  --ac-hi: color-mix(in srgb, var(--ac) 68%, black);
+  --accent-bright: color-mix(in srgb, var(--ac) 68%, black);
+  --grid: radial-gradient(rgba(15, 16, 17, 0.08) 1px, transparent 1px);
+  --stage-bg: #ffffff;
 }
 
-/* Paper is white: print with the light tokens whatever the editor theme is. This is a copy of the light
-   block above (kept in sync by test/styles/printTokens.test.ts); it only applies to print, so the screen never flashes. */
+/* Paper is white: print with the paper palette whatever the editor theme is. It only applies to print, so the
+   screen never flashes. It sets every variable the light block sets (test/behavior/styles/printTokens.test.ts). */
 @media print {
   :root,
-  :root[data-theme='dark'] {
-  --bg-primary: #f6f5f2;
-  --bg-secondary: #ffffff;
-  --bg-card: rgba(255, 255, 255, 0.9);
-  --border-color: rgba(20, 19, 21, 0.1);
-  --border-subtle: rgba(20, 19, 21, 0.08);
-  --text-primary: #1c1b19;
-  --text-secondary: #57564f;
+  :root[data-theme='dark'],
+  :root[data-theme='light'] {
+    --sticky-bg: #fde68a;
+    --sticky-ink: #1f2937;
+    --shape-fill: rgba(0, 0, 0, 0.03);
 
-  --surface-card: linear-gradient(180deg, #ffffff, #f7f6f3);
-  --border-card: rgba(20, 19, 21, 0.09);
-  --border-hair: rgba(20, 19, 21, 0.06);
-  --sticky-bg: #fde68a;
-  --sticky-ink: #1f2937;
-  --shape-fill: rgba(0, 0, 0, 0.03);
-  --text-1: #1c1b19;
-  --text-2: #3f3e3a;
-  --text-3: #6b6a63;
-  --text-4: #97968e;
-  --shadow-card: 0 8px 28px rgba(28, 27, 25, 0.12);
-  --grid: radial-gradient(rgba(20, 19, 21, 0.06) 1px, transparent 1px);
-  --stage-bg: radial-gradient(ellipse 760px 300px at 50% 45%, #ffffff, #efeeea);
-  --rail-bg: #f6f5f2;
-  --rail-line: rgba(20, 19, 21, 0.08);
-  --rail-track: rgba(20, 19, 21, 0.14);
-  --rail-hairline: rgba(20, 19, 21, 0.16);
-}
+    /* Legacy aliases: the old warm paper palette (the screen uses the Figma tokens). */
+    --ac: #c98a3a;
+    --ac-08: rgba(201, 138, 58, 0.08);
+    --ac-18: rgba(201, 138, 58, 0.18);
+    --ac-35: rgba(201, 138, 58, 0.35);
+    --ac-hi: #dd9c47;
+    --accent: #c98a3a;
+    --accent-bright: #dd9c47;
+    --accent-green: #10b981;
+    --bg-card: rgba(255, 255, 255, 0.9);
+    --bg-primary: #f6f5f2;
+    --bg-secondary: #ffffff;
+    --border-card: rgba(20, 19, 21, 0.09);
+    --border-color: rgba(20, 19, 21, 0.1);
+    --border-hair: rgba(20, 19, 21, 0.06);
+    --border-subtle: rgba(20, 19, 21, 0.08);
+    --font-mono: 'Fira Code', monospace;
+    --font-serif: 'Source Serif 4', Georgia, serif;
+    --grid: radial-gradient(rgba(20, 19, 21, 0.06) 1px, transparent 1px);
+    --nf: #1b1b21;
+    --radius: 8px;
+    --radius-lg: 14px;
+    --radius-md: 10px;
+    --stage-bg: radial-gradient(ellipse 760px 300px at 50% 45%, #ffffff, #efeeea);
+    --surface-card: linear-gradient(180deg, #ffffff, #f7f6f3);
+    --text-1: #1c1b19;
+    --text-2: #3f3e3a;
+    --text-3: #6b6a63;
+    --text-4: #6e6d65;
+    --text-primary: #1c1b19;
+    --text-secondary: #57564f;
+    --z-modal: 10050;
+  }
 }
 
 @media (min-width: 1700px) {
@@ -186,7 +167,6 @@
 /* Source Serif 4 has no Hebrew glyphs – restrict serif headings to LTR
    content so Hebrew headers don't silently fall back to an unstyled
    system font. Hebrew headings use --font-sans at heading weight instead. */
-[dir='rtl'] .heading-serif,
 [dir='rtl'] h1,
 [dir='rtl'] h2 {
   font-family: var(--font-sans);

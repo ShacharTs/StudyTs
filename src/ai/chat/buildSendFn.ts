@@ -1,4 +1,3 @@
-// src/ai/chat/buildSendFn.ts
 /** Builds the provider-dispatch send function used by the chat loop: routes to OmniRoute (streamed) or a direct provider. */
 import { sendOmniRouteMessage } from '@ai/providers/omniRouteProvider';
 import { DirectProvider, DirectProviderConfig } from '@ai/providers/directProviderCatalog';

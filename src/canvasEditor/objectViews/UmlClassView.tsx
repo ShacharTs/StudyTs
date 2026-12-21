@@ -1,3 +1,4 @@
+import { cssVariables } from '@core/theme/cssVariables';
 import { useState } from 'react';
 import { setProp, type SceneObject } from '@canvasStore';
 import { themedColor } from './themeColors';
@@ -39,7 +40,11 @@ function CompartmentEditor({
         setEditing(true);
       }}
     >
-      {value || <span className={styles.placeholder}>{placeholder}</span>}
+      {!value && <span className={styles.placeholder}>{placeholder}</span>}
+      {value && multiline && value.split('\n').filter(Boolean).map((line, i) => (
+        <div key={i} className={styles.line}>{line}</div>
+      ))}
+      {value && !multiline && value}
     </div>
   );
 }
@@ -53,7 +58,7 @@ export function UmlClassView({ obj }: { obj: SceneObject }) {
   const stroke = themedColor(p.stroke as string | undefined);
 
   return (
-    <div className={styles.box} style={{ '--fill': fill, '--stroke': stroke } as React.CSSProperties}>
+    <div className={styles.box} style={cssVariables({ '--fill': fill, '--stroke': stroke })}>
       <div className={styles.compartment} data-testid="uml-compartment">
         <CompartmentEditor
           value={className}
@@ -62,9 +67,6 @@ export function UmlClassView({ obj }: { obj: SceneObject }) {
         />
       </div>
       <div className={styles.compartment} data-testid="uml-compartment">
-        {attributes.split('\n').filter(Boolean).map((line, i) => (
-          <div key={i} className={styles.line}>{line}</div>
-        ))}
         <CompartmentEditor
           value={attributes}
           onCommit={(v) => setProp(obj.id, 'attributes', v, 'Edit attributes')}
@@ -73,9 +75,6 @@ export function UmlClassView({ obj }: { obj: SceneObject }) {
         />
       </div>
       <div className={styles.compartment} data-testid="uml-compartment">
-        {methods.split('\n').filter(Boolean).map((line, i) => (
-          <div key={i} className={styles.line}>{line}</div>
-        ))}
         <CompartmentEditor
           value={methods}
           onCommit={(v) => setProp(obj.id, 'methods', v, 'Edit methods')}

@@ -1,0 +1,104 @@
+/* Figma: TopicRow 18:519. */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+}
+
+button.row {
+  cursor: pointer;
+  transition: background var(--motion-color), border-color var(--motion-color);
+}
+
+button.row:hover {
+  background: var(--color-surface-2);
+}
+
+button.row:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: -2px;
+}
+
+.current {
+  border-color: var(--ac-18);
+  background: var(--ac-08);
+}
+
+.number {
+  flex: none;
+  width: 22px;
+  color: var(--color-ink-tertiary);
+  font: var(--type-mono-meta);
+  text-align: end;
+}
+
+.current .number {
+  color: var(--color-primary-text);
+}
+
+.kind {
+  composes: kindTile from '../designNext/ui/shared.module.css';
+}
+
+.current .kind {
+  border-color: transparent;
+  background: var(--ac-08);
+}
+
+.text {
+  composes: textStack from '../designNext/ui/shared.module.css';
+  gap: 1px;
+}
+
+.title {
+  overflow: hidden;
+  color: var(--color-ink);
+  font: var(--type-body-small-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kindLabel {
+  color: var(--color-ink-subtle);
+  font: var(--type-ui-crumb);
+}
+
+.chevron,
+.done {
+  display: block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-ink-tertiary);
+}
+
+.current .chevron {
+  color: var(--color-ink);
+}
+
+.done {
+  color: var(--color-success);
+}
+
+.editing {
+  cursor: grab;
+}
+
+.actions {
+  composes: endControls from '../designNext/ui/shared.module.css';
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.row {
+    transition: none;
+  }
+}

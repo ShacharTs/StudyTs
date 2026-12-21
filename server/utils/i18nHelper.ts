@@ -5,6 +5,7 @@ import {
   FALLBACK_LANGUAGE,
   LANGUAGE_CODE_PATTERN,
 } from '../../src/core/shared/languageDefaults.js';
+import { isRecord } from '../../src/core/shared/valueHelpers.js';
 
 type ServerLanguage = string;
 
@@ -47,20 +48,16 @@ export function isBilingualObject(val: unknown): val is Record<string, string> {
 
 export function resolveServerText(val: unknown, lang: ServerLanguage = DEFAULT_LANGUAGE): string {
   if (typeof val === 'string') return val;
-  if (!val || typeof val !== 'object' || Array.isArray(val)) return '';
-  const obj = val as Record<string, unknown>;
+  if (!isRecord(val)) return '';
+  const obj = val;
   const keys = [lang, FALLBACK_LANGUAGE, ...Object.keys(obj)];
   const found = keys.find((key) => typeof obj[key] === 'string' && obj[key] !== '');
   return found ? (obj[found] as string) : '';
 }
 
-/**
- * Deep-transforms a payload (catalog, topic, scene metadata) resolving all localized
- * objects (`{ en, ...other languages }`) into single localized strings for server-side localization.
- */
+// Deep-transforms a payload (catalog, topic, scene metadata) resolving all localized
+// objects (`{ en, ...other languages }`) into single localized strings for server-side localization.
 export function localizePayload<T>(payload: T, lang: ServerLanguage): T {
-  if (payload === null || payload === undefined) return payload;
-
   if (isBilingualObject(payload)) {
     return resolveServerText(payload, lang) as unknown as T;
   }
@@ -69,9 +66,9 @@ export function localizePayload<T>(payload: T, lang: ServerLanguage): T {
     return payload.map((item) => localizePayload(item, lang)) as unknown as T;
   }
 
-  if (typeof payload === 'object') {
+  if (isRecord(payload)) {
     const result: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(payload as Record<string, unknown>)) {
+    for (const [key, value] of Object.entries(payload)) {
       result[key] = localizePayload(value, lang);
     }
     return result as T;

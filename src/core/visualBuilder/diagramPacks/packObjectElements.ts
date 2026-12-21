@@ -1,5 +1,5 @@
 import type { Point } from '../../geometry/geometryPrimitives';
-import type { VisualElementSpec } from '../../types/visualSpec';
+import type { DraftElement } from '../../types/visualSpec';
 import { DEFAULT_SHAPE_COLOR } from '../builderColors';
 import { elementBox, type GeometryBox } from '../builderGeometry';
 import { createShapeElements } from '../shapeCatalog';
@@ -17,7 +17,7 @@ const presetBox = (object: PackObjectDef, at: Point, viewWidth: number): Geometr
 };
 
 // The first primitive is the object; the rest follow it as parented decoration. Labels sit under the drawing's frame.
-export function createPackElements(object: PackObjectDef, id: string, at: Point, viewWidth: number): VisualElementSpec[] {
+export function createPackElements(object: PackObjectDef, id: string, at: Point, viewWidth: number): DraftElement[] {
   if (object.svg === undefined) return object.preset ? createShapeElements(object.preset, id, at, viewWidth) : [];
   const parsed = parseSvgTemplate(object.svg);
   if (!parsed.ok) return [];
@@ -31,7 +31,7 @@ export function createPackElements(object: PackObjectDef, id: string, at: Point,
 }
 
 // The drawing alone, for a host that paints the shape itself; the step player adds ids and labels around it.
-export function packDrawingElements(object: PackObjectDef, box: GeometryBox, colorToken: string, strokeWidth?: number): VisualElementSpec[] {
+export function packDrawingElements(object: PackObjectDef, box: GeometryBox, colorToken: string, strokeWidth?: number): DraftElement[] {
   if (object.svg === undefined) return [];
   const parsed = parseSvgTemplate(object.svg);
   if (!parsed.ok) return [];
@@ -40,14 +40,14 @@ export function packDrawingElements(object: PackObjectDef, box: GeometryBox, col
 }
 
 // A preset alias is an ordinary shape; only drawn objects carry the ref, on the main element.
-export function createStampedPackElements(object: PackObjectDef, ref: string, id: string, at: Point, viewWidth: number): VisualElementSpec[] {
+export function createStampedPackElements(object: PackObjectDef, ref: string, id: string, at: Point, viewWidth: number): DraftElement[] {
   const elements = createPackElements(object, id, at, viewWidth);
   if (object.preset) return elements;
   return elements.map((el, index) => (index === 0 ? { ...el, builder: { ...el.builder, pack: ref } } : el));
 }
 
 // The box a label is centred in: the object itself, or the strip beside it that labelAt names.
-export function elementLabelHostBox(element: VisualElementSpec): GeometryBox {
+export function elementLabelHostBox(element: DraftElement): GeometryBox {
   const slot = element.builder?.pack ? packObjectByRef(element.builder.pack)?.labelAt : undefined;
   return slotHostBox(elementBox(element), slot);
 }

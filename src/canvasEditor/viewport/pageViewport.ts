@@ -1,4 +1,5 @@
 import { useCanvasStore, pageSizeMm, PX_PER_MM, type Page } from '@canvasStore';
+import { subscribeReadingMode } from '../../components/designNext/canvas/readingModeStore';
 
 export function clampPageIndex(index: number, total: number): number {
   if (total <= 0) return 0;
@@ -6,7 +7,7 @@ export function clampPageIndex(index: number, total: number): number {
 }
 
 export const WORLD_PAD_MM = 24;
-export const WORLD_GAP_MM = 12;
+const WORLD_GAP_MM = 12;
 
 let viewportEl: HTMLElement | null = null;
 
@@ -37,6 +38,79 @@ export function centerPage(pages: Page[], index: number): void {
   });
 }
 
+/** Zoom that shows the whole page width (never above 100%) and the pan that centres it, top 24px below the edge. */
+export function fitPageView(
+  pages: Page[],
+  index: number,
+  viewportWidthPx: number
+): { zoom: number; panX: number; panY: number } | null {
+  const page = pages[index];
+  if (!page || viewportWidthPx <= 0) return null;
+  const size = pageSizeMm(page.orientation, page.paperSize);
+  const pagePx = size.w * PX_PER_MM;
+  const zoom = Math.min(1, Math.max(0.25, viewportWidthPx / (pagePx + 2 * WORLD_PAD_MM * PX_PER_MM)));
+  const panX = viewportWidthPx / 2 - (WORLD_PAD_MM * PX_PER_MM + pagePx / 2) * zoom;
+  const panY = 24 - pageTopMm(pages, index) * PX_PER_MM * zoom;
+  return { zoom, panX, panY };
+}
+
+// Set only by real user pan or zoom. Comparing the viewport values instead misfired, because any
+// later setViewport call looked like a user move and the page never re-centred again.
+let userMovedView = false;
+
+export function markViewMovedByUser(): void {
+  userMovedView = true;
+}
+
+function applyFit(widthPx: number): void {
+  const s = useCanvasStore.getState();
+  const index = Math.max(0, s.doc.pages.findIndex((p) => p.id === s.currentPageId));
+  const next = fitPageView(s.doc.pages, index, widthPx);
+  if (next) s.setViewport(next);
+}
+
+/** Fit-to-width control: clears the user-moved flag and re-centres the current page now. */
+export function refitCurrentPage(): void {
+  if (!viewportEl) return;
+  userMovedView = false;
+  applyFit(viewportEl.clientWidth);
+}
+
+/** Fits and centres the current page now, and again on width changes, reading-mode toggles and page changes until the user pans or zooms. */
+export function watchFitPage(el: HTMLElement): () => void {
+  // A fresh mount is an automatic fit, even if the previous mount was moved by the user.
+  userMovedView = false;
+  const apply = () => {
+    if (!userMovedView) applyFit(el.clientWidth);
+  };
+
+  // Docks mount a frame after the mode change, so the width is only final after the next frame.
+  let frame = 0;
+  const refitAfterLayout = () => {
+    userMovedView = false;
+    apply();
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(apply);
+  };
+
+  apply();
+  const observer = new ResizeObserver(apply);
+  observer.observe(el);
+  const unsubscribeReading = subscribeReadingMode(refitAfterLayout);
+  let pageId = useCanvasStore.getState().currentPageId;
+  const unsubscribeStore = useCanvasStore.subscribe((s) => {
+    if (s.currentPageId === pageId) return;
+    pageId = s.currentPageId;
+    refitAfterLayout();
+  });
+  return () => {
+    observer.disconnect();
+    unsubscribeReading();
+    unsubscribeStore();
+    cancelAnimationFrame(frame);
+  };
+}
+
 export function screenToPageMm(
   pageId: string,
   pages: Page[],
@@ -56,17 +130,6 @@ export function screenToPageMm(
     x: worldPx.x / PX_PER_MM - WORLD_PAD_MM,
     y: worldPx.y / PX_PER_MM - topMm,
   };
-}
-
-export function getViewportCenterMm(
-  pageId: string,
-  pages: Page[]
-): { x: number; y: number } | null {
-  if (!viewportEl) return null;
-  const rect = viewportEl.getBoundingClientRect();
-  const cx = rect.left + viewportEl.clientWidth / 2;
-  const cy = rect.top + (viewportEl.clientHeight ?? 0) / 2;
-  return screenToPageMm(pageId, pages, cx, cy);
 }
 
 /** The page containing a point given in world millimetres (pages are stacked, left-aligned at WORLD_PAD_MM). */

@@ -1,5 +1,3 @@
-// src/ai/chat/aiConnectionDefaults.ts
-
 import { STORAGE_KEYS } from '@core/shared/storageKeys';
 
 export const OMNIROUTE_BASE_URL = '/api/omniroute/v1';

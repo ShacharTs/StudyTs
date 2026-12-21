@@ -1,4 +1,4 @@
-import type { BuilderBlock, BuilderBlockAction, VisualElementSpec, VisualSpec, VisualStepSpec, VisualTweenSpec } from '../types/visualSpec';
+import type { BuilderBlock, BuilderBlockAction, VisualElementSpec, StepVisualSpec as VisualSpec, VisualStepSpec, VisualTweenSpec } from '../types/visualSpec';
 import { DIMMED_OPACITY, GLOW_OFF, GLOW_ON } from './builderColors';
 import { boxCenter, elementBox } from './builderGeometry';
 import { flattenPath, pointsAlong } from '../geometry/pathSegments';
@@ -7,7 +7,7 @@ import { overlayId, overlayIdsOfLink } from './effectOverlays';
 import { sceneSpecAt } from './scene';
 import { animeToTweens, packEffectByRef } from './diagramPacks/packEffectSpecs';
 
-const SPEED_MS = { fast: 250, normal: 500, slow: 900 } as const;
+export const SPEED_MS = { fast: 250, normal: 500, slow: 900 } as const;
 
 const durationOf = (block: BuilderBlock): number => block.duration ?? SPEED_MS[block.speed ?? 'normal'];
 
@@ -20,7 +20,7 @@ export function expandTargets(spec: VisualSpec, id: string, includeChildren: boo
 function tween(targets: string[], params: Record<string, number | string>, block: BuilderBlock, at: number): VisualTweenSpec {
   return {
     targets: targets.length === 1 ? targets[0] : targets,
-    params: { ...params, duration: durationOf(block), ease: 'outQuad' },
+    params: { ...params, duration: durationOf(block), ease: block.ease ?? 'outQuad' },
     at,
     builder: { generated: true },
   };
@@ -163,7 +163,7 @@ const MAKERS: Partial<Record<BuilderBlockAction, Maker>> = {
   spark: overlayEffect({ opacity: 1, strokeDashoffset: 0 }),
   frame: overlayEffect({ opacity: 1, strokeDashoffset: -60 }),
   sweep,
-  callout: overlayEffect({ opacity: 1 }),
+  callout: setOpacity(1),
   travel,
   draw,
   move,

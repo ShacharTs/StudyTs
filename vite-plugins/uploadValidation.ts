@@ -1,5 +1,5 @@
 /**
- * Upload hardening for the /__canvas-editor/upload endpoint. Extension
+ * Upload hardening for the /api/canvas-editor/upload endpoint. Extension
  * whitelist alone doesn't validate actual file content (a .png-named file
  * could be arbitrary bytes), so every accepted extension also gets a
  * magic-byte signature check. SVG is rejected outright rather than
@@ -64,7 +64,7 @@ export function validateSlug(slug: string): void {
   }
 }
 
-const VALID_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'webp', 'mp4', 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'md']);
+const VALID_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'mp4', 'm4v', 'mov', 'webm', 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'csv', 'txt', 'md']);
 
 export function assertValidExtension(filename: string): string {
   const ext = path.extname(filename).slice(1).toLowerCase();
@@ -94,11 +94,16 @@ const MAGIC_BYTES: Record<string, MagicByteCheck> = {
   png: (buf) => buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47,
   jpg: (buf) => buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff,
   jpeg: (buf) => MAGIC_BYTES.jpg(buf),
+  gif: (buf) => buf.length >= 4 && buf.slice(0, 4).toString('ascii') === 'GIF8',
   webp: (buf) =>
     buf.length >= 12 &&
     buf.slice(0, 4).toString('ascii') === 'RIFF' &&
     buf.slice(8, 12).toString('ascii') === 'WEBP',
   mp4: (buf) => buf.length >= 8 && buf.slice(4, 8).toString('ascii') === 'ftyp',
+  m4v: (buf) => MAGIC_BYTES.mp4(buf),
+  mov: (buf) => MAGIC_BYTES.mp4(buf),
+  // Matroska / WebM files begin with the EBML header.
+  webm: (buf) => buf.length >= 4 && buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3,
   pdf: (buf) => buf.length >= 5 && buf.slice(0, 5).toString('ascii') === '%PDF-',
   // Office Open XML files are zip containers; the zip local-header signature is the only check available here.
   docx: isZipContainer,

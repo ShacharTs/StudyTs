@@ -14,14 +14,14 @@ export function buildDefaultCanvasScene(
   const normalizedId = sceneId.toLowerCase().replace(/[^a-z0-9-]/g, '-');
 
   if (customPages && customPages.length > 0) {
-    const allBlocks = customPages.flatMap((p) => p.blocks);
+    // Blocks live in the pages; the flat list stays empty so no second copy can go stale.
     return {
       id: normalizedId,
       title: titleStr,
       canvasSize: A4_CANVAS_BOUNDS,
       pageSize: 'A4',
       pages: customPages,
-      blocks: allBlocks.length > 0 ? allBlocks : (customBlocks ?? []),
+      blocks: [],
     };
   }
 

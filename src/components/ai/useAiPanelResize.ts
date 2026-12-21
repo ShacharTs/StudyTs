@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getStoredItem, setStoredItem } from '../../ai/userConfigStorage';
+import { readPref, writePref } from '@core/shared/prefs';
 import { STORAGE_KEYS } from '@core/shared/storageKeys';
 
 export const DEFAULT_AI_PANEL_WIDTH = 340;
@@ -7,7 +7,7 @@ export const MIN_AI_PANEL_WIDTH = 340;
 const STORAGE_KEY = STORAGE_KEYS.aiPanelWidth;
 
 function getInitialWidth(): number {
-  const stored = getStoredItem(STORAGE_KEY);
+  const stored = readPref(STORAGE_KEY);
   if (stored) {
     const parsed = Number.parseInt(stored, 10);
     if (!Number.isNaN(parsed) && parsed >= MIN_AI_PANEL_WIDTH) {
@@ -21,7 +21,7 @@ export function useAiPanelResize(direction: 'ltr' | 'rtl') {
   const [width, setWidth] = useState<number>(getInitialWidth);
 
   useEffect(() => {
-    setStoredItem(STORAGE_KEY, String(width));
+    writePref(STORAGE_KEY, String(width));
   }, [width]);
 
   const handlePointerDown = useCallback(

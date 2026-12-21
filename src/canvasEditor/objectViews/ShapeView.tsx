@@ -1,3 +1,4 @@
+import { cssVariables } from '@core/theme/cssVariables';
 import { useState } from 'react';
 import { setProp, type SceneObject } from '@canvasStore';
 import { BlurCommitInput } from '@components/shared/BlurCommitInput';
@@ -7,7 +8,7 @@ import { readShapeProps } from './shapeGeometry';
 import { dashArray, readStrokeStyle } from '../connectors/connectorGeometry';
 import styles from './ObjectViews.module.css';
 
-/** Where a shape's label goes besides the centre: under the icon (devices) or on the top edge (zone frames). */
+// Where a shape's label goes besides the centre: under the icon (devices) or on the top edge (zone frames).
 const LABEL_PLACEMENT_CLASS: Record<string, string> = { below: styles.labelBelow, top: styles.labelTop };
 
 export function ShapeView({ obj }: { obj: SceneObject }) {
@@ -20,11 +21,11 @@ export function ShapeView({ obj }: { obj: SceneObject }) {
 
   return (
     <div className={styles.fill}>
-      <svg width="100%" height="100%" viewBox={`0 0 ${paint.w} ${paint.h}`} preserveAspectRatio="none" className={styles.layerSvg} style={{ '--op': opacity } as React.CSSProperties}>
+      <svg width="100%" height="100%" viewBox={`0 0 ${paint.w} ${paint.h}`} preserveAspectRatio="none" className={styles.layerSvg} style={cssVariables({ '--op': opacity })}>
         {dash ? <g strokeDasharray={dash}><ShapeBody {...paint} /></g> : <ShapeBody {...paint} />}
         {p.doubleStroke ? <ShapeOutline {...paint} /> : null}
       </svg>
-      <div className={labelPlacement ? `${styles.label} ${styles.labelPad} ${labelPlacement}` : `${styles.label} ${styles.labelPad}`} style={{ '--c': labelColor, '--fs': `${fontSize}pt` } as React.CSSProperties}>
+      <div className={labelPlacement ? `${styles.label} ${styles.labelPad} ${labelPlacement}` : `${styles.label} ${styles.labelPad}`} style={cssVariables({ '--c': labelColor, '--fs': `${fontSize}pt` })}>
         {editing ? (
           <BlurCommitInput
             autoFocus

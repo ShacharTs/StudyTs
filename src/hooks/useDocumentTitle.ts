@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 
-export const APP_NAME = 'StudyTs';
+const APP_NAME = 'StudyTs';
 
 /** "StudyTs", "StudyTs - Computer Networking", or "StudyTs - Computer Networking - Delay, loss, throughput". Also the default PDF file name. */
 export function buildDocumentTitle(...parts: Array<string | undefined>): string {
@@ -20,9 +20,9 @@ const asText = (value: unknown, resolve: (v?: unknown) => string): string | unde
 
 /** The tab title for the current location: nothing open (course list) is just the app name. */
 export function titleFor({ activeCourseId, activeTopicId, topicContent, registry, resolveLocalized }: TitleSources): string {
-  const atHub = activeTopicId === 'home';
-  const course = atHub ? undefined : asText(registry[activeCourseId]?.title, resolveLocalized);
-  const inTopic = !atHub && activeTopicId !== 'course-home' && Boolean(topicContent);
+  if (activeTopicId === 'home') return buildDocumentTitle(undefined, undefined);
+  const course = asText(registry[activeCourseId]?.title, resolveLocalized);
+  const inTopic = activeTopicId !== 'course-home' && Boolean(topicContent);
   return buildDocumentTitle(course, inTopic ? asText(topicContent?.title, resolveLocalized) : undefined);
 }
 

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { SCENE_CHANGED_EVENT } from '@core/canvasBlocks/sceneChangedEvent';
 import { loadDocFromServer, createDoc, convertSceneToDocState, useCanvasStore } from '@canvasStore';
-import { loadDocWithoutAutosave } from './sceneSaving';
+import { applyExternalDoc, loadDocWithoutAutosave } from './sceneSaving';
+import { errorMessage } from '@core/shared/valueHelpers';
+import { discardVersionPreview } from '../history/versionPreviewStore';
 
 export async function fetchFallbackSceneDoc(sceneId: string) {
   try {
@@ -14,14 +16,19 @@ export async function fetchFallbackSceneDoc(sceneId: string) {
   }
 }
 
+// Reloads the open scene after an outside change without a loading screen; a failed fetch keeps what is shown.
+async function reloadInPlace(sceneId: string): Promise<void> {
+  const doc = await loadDocFromServer(sceneId).catch(() => null);
+  if (doc && useCanvasStore.getState().sceneId === sceneId) applyExternalDoc(doc);
+}
+
 export function useSceneLoad(sceneId: string): { loading: boolean; error: string | null } {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [reloadCount, setReloadCount] = useState(0);
 
   useEffect(() => {
     const onChanged = (e: Event) => {
-      if ((e as CustomEvent<{ sceneId?: string }>).detail?.sceneId === sceneId) setReloadCount((n) => n + 1);
+      if ((e as CustomEvent<{ sceneId?: string }>).detail?.sceneId === sceneId) void reloadInPlace(sceneId);
     };
     window.addEventListener(SCENE_CHANGED_EVENT, onChanged);
     return () => window.removeEventListener(SCENE_CHANGED_EVENT, onChanged);
@@ -31,6 +38,7 @@ export function useSceneLoad(sceneId: string): { loading: boolean; error: string
     let cancelled = false;
     setLoading(true);
     setError(null);
+    discardVersionPreview();
     useCanvasStore.getState().setSceneId(sceneId);
 
     loadDocFromServer(sceneId)
@@ -49,14 +57,14 @@ export function useSceneLoad(sceneId: string): { loading: boolean; error: string
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : String(err));
+        setError(errorMessage(err));
         setLoading(false);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [sceneId, reloadCount]);
+  }, [sceneId]);
 
   return { loading, error };
 }

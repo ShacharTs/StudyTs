@@ -2,7 +2,16 @@
  * In-memory and distributed caching bridge for course catalog and registry queries.
  */
 
+import type { Course } from '@prisma/client';
 import { cacheService } from '../cache/cacheService.js';
+
+type CourseCard = Pick<Course, 'id' | 'code' | 'title' | 'subtitle' | 'description' | 'icon' | 'color' | 'accent' | 'badge'>;
+
+// The course card fields, in one order: course.json on disk and the registry payload both use it.
+export function courseCardFields(course: CourseCard): CourseCard {
+  const { id, code, title, subtitle, description, icon, color, accent, badge } = course;
+  return { id, code, title, subtitle, description, icon, color, accent, badge };
+}
 
 let localMemoryCache: Record<string, unknown> | null = null;
 let cacheTimestamp = 0;

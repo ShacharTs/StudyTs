@@ -1,0 +1,98 @@
+/**
+ * Shared control styles (buttons, icon buttons, badges, inputs, scrollbars) for the current look.
+ * Screen only: print keeps the legacy paper rules from base.css. Imported last in index.css so it
+ * wins over base.css and designTokens.css at equal specificity. Delete this import to revert.
+ */
+
+@media screen {
+  * {
+    scrollbar-color: var(--color-hairline-strong) transparent;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-hairline-strong);
+    border: none;
+    border-radius: var(--radius-sm);
+    transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-ink-tertiary);
+    box-shadow: none;
+  }
+
+  /* Chips: 6px corners, no coloured ring. Tone comes from the caller's inline colour. */
+  .badge {
+    border-radius: var(--radius-sm);
+    font-weight: 500;
+  }
+
+  /* Text fields (also used by BlurCommitInput, which renders a plain input or textarea). :where() keeps these at
+     zero specificity so a component's own class (designNext TextField, Select, filters) always wins. */
+  :where(input[type='text']),
+  :where(input[type='search']),
+  :where(input[type='url']),
+  :where(input[type='email']),
+  :where(input[type='password']),
+  :where(input[type='number']),
+  :where(input:not([type])),
+  :where(select),
+  :where(textarea) {
+    background: var(--color-surface-1);
+    border: 1px solid var(--color-hairline);
+    border-radius: var(--radius-md);
+    color: var(--color-ink);
+    transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  :where(input[type='text'])::placeholder,
+  :where(input[type='search'])::placeholder,
+  :where(input[type='url'])::placeholder,
+  :where(input[type='email'])::placeholder,
+  :where(input[type='password'])::placeholder,
+  :where(input[type='number'])::placeholder,
+  :where(input:not([type]))::placeholder,
+  :where(textarea)::placeholder {
+    color: var(--color-ink-tertiary);
+  }
+
+  :where(input[type='text']):hover,
+  :where(input[type='search']):hover,
+  :where(input[type='url']):hover,
+  :where(input[type='email']):hover,
+  :where(input[type='password']):hover,
+  :where(input[type='number']):hover,
+  :where(input:not([type])):hover,
+  :where(select):hover,
+  :where(textarea):hover {
+    border-color: var(--color-hairline-strong);
+  }
+
+  :where(input[type='text']):focus,
+  :where(input[type='search']):focus,
+  :where(input[type='url']):focus,
+  :where(input[type='email']):focus,
+  :where(input[type='password']):focus,
+  :where(input[type='number']):focus,
+  :where(input:not([type])):focus,
+  :where(select):focus,
+  :where(textarea):focus {
+    border-color: var(--color-primary);
+    outline: 2px solid var(--focus-ring-color);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    input[type='text'],
+    input[type='search'],
+    input:not([type]),
+    textarea,
+    select {
+      transition: none;
+    }
+  }
+}

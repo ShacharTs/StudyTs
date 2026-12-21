@@ -1,13 +1,15 @@
 /**
- * Sync Postgres changes back to data/*.json files for portability.
+ * Sync database changes back to data/*.json files for portability.
  * Run after successful DB writes so files stay in sync.
  */
 
-import { writeFileSync, readFileSync, existsSync, mkdirSync, rmSync } from 'fs';
+import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'fs';
 import { join, dirname, resolve } from 'path';
 import { createHash } from 'crypto';
 import type { PrismaClient } from '@prisma/client';
 import { DATA_ROOT } from '../runtime/appPaths.js';
+import { courseCardFields } from './registryCache.js';
+import { removeInsideSync } from './safeRemove.js';
 
 const ROOT = DATA_ROOT;
 const DATA_DIR = join(ROOT, 'data');
@@ -19,13 +21,22 @@ function ensureDir(p: string) {
   }
 }
 
-/** Content hash of every file this module wrote, so the data/ watcher can tell our own echo from a real edit. */
+// Content hash of every file this module wrote, so the data/ watcher can tell our own echo from a real edit.
 const ownWrites = new Map<string, string>();
 
 const sha1 = (text: string): string => createHash('sha1').update(text).digest('hex');
 
+function readOrNull(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+// Writes only when the file's text differs, so a sync that changes nothing leaves data/ (and git status) untouched.
 export function writeTracked(path: string, content: string): void {
-  writeFileSync(path, content);
+  if (readOrNull(path) !== content) writeFileSync(path, content);
   ownWrites.set(resolve(path), sha1(content));
 }
 
@@ -40,8 +51,23 @@ export function isOwnWrite(path: string): boolean {
   }
 }
 
-function toJson(obj: unknown): string {
-  return JSON.stringify(obj, null, 2);
+/**
+ * Pretty-prints the file, but keeps each page body (TipTap JSON) on one line: a typed paragraph
+ * otherwise takes about six lines per text run. JSON.parse reads both forms the same way.
+ */
+export function toJson(obj: unknown): string {
+  const bodies: string[] = [];
+  const marker = (index: number) => `@@pageBody:${index}@@`;
+  const text = JSON.stringify(
+    obj,
+    (key, value: unknown) => {
+      if (key !== 'body' || !value || typeof value !== 'object' || (value as { type?: unknown }).type !== 'doc') return value;
+      bodies.push(JSON.stringify(value));
+      return marker(bodies.length - 1);
+    },
+    2,
+  );
+  return text.replace(/"@@pageBody:(\d+)@@"/g, (_match, index: string) => bodies[Number(index)]);
 }
 
 /**
@@ -60,17 +86,7 @@ export async function syncCourseToFile(prisma: PrismaClient, courseId: string) {
   // The seed scanner only treats a folder as a course when it holds course.json. Without this file the next
   // data/ hot-reseed would prune a course created in the UI, leaving its folder behind but removing its card.
   ensureDir(courseJsonPath);
-  writeTracked(courseJsonPath, toJson({
-    id: course.id,
-    code: course.code,
-    title: course.title,
-    subtitle: course.subtitle,
-    description: course.description,
-    icon: course.icon,
-    color: course.color,
-    accent: course.accent,
-    badge: course.badge,
-  }));
+  writeTracked(courseJsonPath, toJson(courseCardFields(course)));
 
   const weeks: Record<string, unknown> = {};
   for (const week of course.weeks) {
@@ -107,6 +123,8 @@ export async function syncTopicToFiles(prisma: PrismaClient, topicId: number) {
 
   const { week, section, topicId: tId } = topic;
   const baseDir = join(DATA_DIR, week.courseId, week.weekKey, section, tId);
+  // The folder is kept even with nothing in it (a new Studio lesson, a file lesson), so a re-import of data/ keeps the topic.
+  mkdirSync(baseDir, { recursive: true });
 
   if (topic.scene) {
     const scenePath = join(baseDir, 'scene.json');
@@ -127,38 +145,35 @@ export async function syncTopicToFiles(prisma: PrismaClient, topicId: number) {
   }
 }
 
+function safePathSegment(label: string, value: string): string {
+  if (!value || value.startsWith('.') || /[\\/]/.test(value) || value.includes('..')) {
+    throw new Error(`Invalid ${label} "${value}"`);
+  }
+  return value;
+}
+
 /**
  * Remove a course's synced data/<courseId>/ folder.
  */
 export function removeCourseFiles(courseId: string) {
-  const courseDir = join(DATA_DIR, courseId);
-  if (existsSync(courseDir)) {
-    rmSync(courseDir, { recursive: true, force: true });
-  }
+  const courseDir = join(DATA_DIR, safePathSegment('courseId', courseId));
+  removeInsideSync(DATA_DIR, courseDir);
 }
 
 /** Remove a synced data/<courseId>/<weekKey>/ folder. */
 export function removeWeekFiles(courseId: string, weekKey: string) {
-  const weekDir = join(DATA_DIR, courseId, weekKey);
-  if (existsSync(weekDir)) {
-    rmSync(weekDir, { recursive: true, force: true });
-  }
+  const weekDir = join(DATA_DIR, safePathSegment('courseId', courseId), safePathSegment('weekKey', weekKey));
+  removeInsideSync(DATA_DIR, weekDir);
 }
 
 /** Remove a synced data/<courseId>/<weekKey>/<section>/<topicId>/ folder. */
 export function removeTopicFiles(courseId: string, weekKey: string, section: string, topicId: string) {
-  const topicDir = join(DATA_DIR, courseId, weekKey, section, topicId);
-  if (existsSync(topicDir)) {
-    rmSync(topicDir, { recursive: true, force: true });
-  }
-}
-
-/**
- * Sync all courses to files (run on shutdown/export)
- */
-export async function syncAllToFiles(prisma: PrismaClient) {
-  const courses = await prisma.course.findMany();
-  for (const c of courses) {
-    await syncCourseToFile(prisma, c.id);
-  }
+  const topicDir = join(
+    DATA_DIR,
+    safePathSegment('courseId', courseId),
+    safePathSegment('weekKey', weekKey),
+    safePathSegment('section', section),
+    safePathSegment('topicId', topicId),
+  );
+  removeInsideSync(DATA_DIR, topicDir);
 }

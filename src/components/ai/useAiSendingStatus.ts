@@ -1,4 +1,3 @@
-// src/components/ai/useAiSendingStatus.ts
 /** Tracks elapsed seconds while sending, and mirrors isSending into the global AI status indicator. */
 import { useState, useEffect, useRef } from 'react';
 

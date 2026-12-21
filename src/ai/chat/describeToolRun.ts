@@ -15,7 +15,7 @@ interface ToolRun {
 const asRecord = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' ? (value as Record<string, unknown>) : {});
 const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 
-/** A tool's own answer: MCP tools wrap their JSON in `{content:[{text}]}`, built-in tools return it directly. */
+// A tool's own answer: MCP tools wrap their JSON in `{content:[{text}]}`, built-in tools return it directly.
 function unwrap(data: unknown): Record<string, unknown> {
   const text = asRecord(asArray(asRecord(data).content)[0]).text;
   if (typeof text !== 'string') return asRecord(data);
@@ -29,7 +29,7 @@ function unwrap(data: unknown): Record<string, unknown> {
 const fill = (template: string, fields: Fields): string =>
   Object.entries(fields).reduce((text, [key, value]) => text.replace(`{${key}}`, String(value)), template);
 
-/** The table a SELECT reads from, for "Looked up topics: 12 rows". */
+// The table a SELECT reads from, for "Looked up topics: 12 rows".
 function tableOf(sql: unknown): string {
   const match = typeof sql === 'string' ? /\bfrom\s+"?([a-z_]+)"?/i.exec(sql) : null;
   return match?.[1] ?? 'data';
@@ -50,7 +50,14 @@ function summarizeQuery({ args, data }: ToolRun, val: Translate): string {
 }
 
 function summarizeTopics({ data }: ToolRun, val: Translate): string {
-  return say(AI_TEXT.toolDoneTopics, val, { n: asArray(unwrap(data).topics).length });
+  return say(AI_TEXT.toolDoneTopics, val, { n: asArray(unwrap(data).rows).length });
+}
+
+const READ_SUMMARIES: Record<string, Summarizer> = { tables: summarizeSchema, sql: summarizeQuery, lectures: summarizeTopics };
+
+function summarizeRead(run: ToolRun, val: Translate): string {
+  const summarize = READ_SUMMARIES[String(run.args.what)];
+  return summarize ? summarize(run, val) : `${toolLabel(run.name, val)}: ${val(AI_TEXT.toolSuccess)}`;
 }
 
 const OP_PHRASES: Record<string, LocalizedText> = {
@@ -62,7 +69,7 @@ const OP_PHRASES: Record<string, LocalizedText> = {
   setGeometry: AI_TEXT.toolOpChanged,
 };
 
-/** "converted 1 block, tidied layout": the ops the AI sent, grouped by what they do. */
+// "converted 1 block, tidied layout": the ops the AI sent, grouped by what they do.
 function describeOps(ops: unknown[], val: Translate): string {
   const counts = new Map<LocalizedText, number>();
   for (const op of ops) {
@@ -100,9 +107,7 @@ function summarizeContentEdit({ name, args }: ToolRun, val: Translate): string {
 }
 
 const SUMMARIZERS: Record<string, Summarizer> = {
-  show_database_tables: summarizeSchema,
-  read_course_database: summarizeQuery,
-  list_lectures: summarizeTopics,
+  studyts_read: summarizeRead,
   apply_scene_ops: summarizeSceneEdit,
   create_custom_canvas: summarizeBuild,
   generate_uml_diagram: summarizeDiagram,

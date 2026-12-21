@@ -1,0 +1,42 @@
+/* Sits at the bottom of the settings tabs, apart from them because it acts on the whole app. */
+.box {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ask { margin: 0; color: var(--color-ink-muted); font: var(--type-body-small); }
+.failed { margin: 0; color: var(--color-danger); font-size: var(--fs-xs); }
+
+.stopped {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-overlay);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  text-align: center;
+}
+.stopped h1 { margin: 0; font-size: var(--fs-xl); }
+.stopped p { margin: 0; color: var(--color-ink-muted); }
+
+.steps { list-style: none; margin: var(--space-3) 0 0; padding: 0; display: grid; gap: var(--space-2); text-align: start; }
+.step { display: flex; align-items: center; gap: var(--space-2); color: var(--color-ink-muted); font: var(--type-body-small); }
+.step[data-state='active'] { color: var(--color-ink); }
+.step[data-state='done'] { color: var(--color-ink-muted); }
+.mark { display: inline-grid; place-items: center; width: 18px; height: 18px; }
+.step[data-state='done'] .mark { color: var(--color-success, var(--color-ink)); }
+.spin {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--ac-18);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: shutdown-spin 0.9s linear infinite;
+}
+@keyframes shutdown-spin { to { transform: rotate(360deg); } }

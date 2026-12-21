@@ -1,8 +1,9 @@
 import { Request, Response } from 'express';
+import { removeStoredAsset, removeTopicAssets } from '../utils/assetPaths.js';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { syncTopicToFiles, syncCourseToFile, removeTopicFiles } from '../utils/fileSync.js';
 import { invalidateRegistryCache } from '../utils/registryCache.js';
-import { cacheService } from '../cache/cacheService.js';
+import { forgetTopicContent } from '../utils/topicContentCache.js';
 import { moveTopicInSection, type TopicMove } from './topicOrder.js';
 import { isTopicAttachmentList } from '../../src/core/shared/topicAttachment.js';
 
@@ -40,6 +41,16 @@ type TopicPayload = {
   attachments?: unknown;
 };
 
+function emptyScene(topic: TopicPayload) {
+  return {
+    id: topic.id,
+    title: topic.title || { en: topic.id },
+    canvasSize: { width: 794, height: 1123 },
+    pageSize: 'A4',
+    blocks: [],
+  };
+}
+
 async function createTopic(prisma: PrismaClient, weekId: number, courseId: string, section: string, topic: TopicPayload, res: Response): Promise<void> {
   const existing = await prisma.topic.findUnique({
     where: { weekId_section_topicId: { weekId, section, topicId: topic.id } },
@@ -49,13 +60,6 @@ async function createTopic(prisma: PrismaClient, weekId: number, courseId: strin
   // New topics default to canvas with an empty scene so clients open the canvas editor directly.
   // stepPlayer and file start with scene: null; a file topic gets its attachments list, which marks it as a file.
   const contentType = topic.contentType === 'stepPlayer' || topic.contentType === 'file' ? topic.contentType : 'canvas';
-  const emptyScene = {
-    id: topic.id,
-    title: topic.title || { en: topic.id },
-    canvasSize: { width: 794, height: 1123 },
-    pageSize: 'A4',
-    blocks: [],
-  };
 
   const created = await prisma.topic.create({
     data: {
@@ -65,7 +69,7 @@ async function createTopic(prisma: PrismaClient, weekId: number, courseId: strin
       position: await prisma.topic.count({ where: { weekId, section } }),
       title: topic.title || { en: topic.id },
       description: topic.description || { en: '' },
-      scene: contentType === 'canvas' ? emptyScene : Prisma.JsonNull,
+      scene: contentType === 'canvas' ? emptyScene(topic) : Prisma.JsonNull,
       content: Prisma.JsonNull,
       model: Prisma.JsonNull,
       attachments: contentType === 'file' ? [] : Prisma.JsonNull,
@@ -78,11 +82,20 @@ async function createTopic(prisma: PrismaClient, weekId: number, courseId: strin
   res.json({ updatedId: created.topicId });
 }
 
+// A file taken off the list is deleted from disk too, so removed documents do not pile up in the course folder.
+async function dropRemovedFiles(prisma: PrismaClient, key: { weekId: number; section: string; topicId: string }, next: { filePath: string }[]): Promise<void> {
+  const before = await prisma.topic.findUnique({ where: { weekId_section_topicId: key }, select: { attachments: true } });
+  const keep = new Set(next.map((item) => item.filePath));
+  const old = isTopicAttachmentList(before?.attachments) ? before.attachments : [];
+  for (const item of old) if (!keep.has(item.filePath)) removeStoredAsset(item.filePath);
+}
+
 async function updateTopic(prisma: PrismaClient, weekId: number, courseId: string, section: string, topic: TopicPayload, res: Response): Promise<void> {
   const { id: topicId, ...fields } = topic;
   if (fields.attachments !== undefined && !isTopicAttachmentList(fields.attachments)) {
     return void res.status(400).json({ error: 'attachments must be a list of attachment records' });
   }
+  if (fields.attachments !== undefined) await dropRemovedFiles(prisma, { weekId, section, topicId }, fields.attachments as { filePath: string }[]);
   const updated = await prisma.topic.update({
     where: { weekId_section_topicId: { weekId, section, topicId } },
     data: {
@@ -108,6 +121,8 @@ async function deleteTopic(prisma: PrismaClient, weekId: number, courseId: strin
   });
 
   removeTopicFiles(courseId, weekKey, section, topicId);
+  removeTopicAssets(courseId, topicId);
+  await syncCourseToFile(prisma, courseId);
   invalidateRegistryCache();
   res.json({ updatedId: topicId });
 }
@@ -155,12 +170,4 @@ async function runTopicAction(
   if (action === 'delete') return await deleteTopic(prisma, weekId, courseId, weekKey, section, topic.id, res);
   if (action === 'move') return await moveTopic(prisma, weekId, courseId, section, topic, res);
   return void res.status(400).json({ error: 'Invalid action' });
-}
-
-const CONTENT_LANGUAGES = ['en', 'he'];
-
-async function forgetTopicContent(courseId: string, weekKey: string, section: string, topicId: string): Promise<void> {
-  const base = `content_${courseId}_${weekKey}_${section}_${topicId}`;
-  const keys = [`${base}_raw`, ...CONTENT_LANGUAGES.map((lang) => `${base}_${lang}`)];
-  await Promise.all(keys.map((key) => cacheService.delete(key)));
 }

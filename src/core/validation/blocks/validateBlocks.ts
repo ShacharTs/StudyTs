@@ -40,13 +40,13 @@ function validateGraphBlock(b: Record<string, unknown>, index: number): string |
   if (!state || typeof state !== 'object') {
     return `Block ${index} ("${b.id}"): graph requires a "state" object (not top-level fields)`;
   }
-  if (!Array.isArray(state.nodes) || !Array.isArray(state.edges)) {
-    return `Block ${index} ("${b.id}"): graph "state" requires "nodes" and "edges" arrays`;
+  if (!Array.isArray(state.nodes) || state.edges !== undefined && !Array.isArray(state.edges)) {
+    return `Block ${index} ("${b.id}"): graph "state" needs a "nodes" array and its optional "edges" must be an array`;
   }
   return validateGraphDevices(b, state, index);
 }
 
-/** Optional additions to a graph: a node's network `device`, and the `zones` frames behind them. */
+// Optional additions to a graph: a node's network `device`, and the `zones` frames behind them.
 function validateGraphDevices(b: Record<string, unknown>, state: Record<string, unknown>, index: number): string | null {
   for (const node of state.nodes as Array<Record<string, unknown>>) {
     if (node?.device !== undefined && !isNetworkDevice(node.device)) {
@@ -177,8 +177,8 @@ const KIND_VALIDATORS: Partial<Record<CanvasBlock['kind'], KindValidator>> = {
   shape: validateShapeBlock,
 };
 
-export function validateBlock(raw: unknown, index: number = 0, nodes?: unknown): string | null {
-  const b = raw as Record<string, unknown>;
+// The id, kind and box every block must have.
+function blockShapeError(b: Record<string, unknown>, index: number): string | null {
   if (!b || typeof b !== 'object') return `Block ${index} is not an object`;
   if (typeof b.id !== 'string') return `Block ${index} is missing a string "id"`;
   if (typeof b.kind !== 'string' || !VALID_BLOCK_KINDS.has(b.kind as CanvasBlock['kind'])) {
@@ -187,6 +187,16 @@ export function validateBlock(raw: unknown, index: number = 0, nodes?: unknown):
   if (![b.x, b.y, b.width, b.height].every((n) => typeof n === 'number')) {
     return `Block ${index} ("${b.id}") is missing numeric x/y/width/height`;
   }
+  return null;
+}
+
+export function validateBlock(raw: unknown, index: number = 0, nodes?: unknown): string | null {
+  const b = raw as Record<string, unknown>;
+  const shapeError = blockShapeError(b, index);
+  if (shapeError) return shapeError;
+
+  const commonError = validateCommonBlockFields(b, index);
+  if (commonError) return commonError;
 
   const kind = b.kind as CanvasBlock['kind'];
   const validator = KIND_VALIDATORS[kind];
@@ -195,6 +205,46 @@ export function validateBlock(raw: unknown, index: number = 0, nodes?: unknown):
     return `Block ${index} ("${b.id}"): unhandled block kind "${_exhaustive}"`;
   }
   return validator(b, index, nodes);
+}
+
+// Optional fields any block may carry (the editor writes them only when not default): rotation in degrees,
+// locked/hidden flags, the group it belongs to and the block a text is anchored to.
+const COMMON_FIELD_RULES: ReadonlyArray<[string, (v: unknown) => boolean, string]> = [
+  ['rotation', (v) => typeof v === 'number' && Number.isFinite(v), 'a number of degrees'],
+  ['locked', (v) => typeof v === 'boolean', 'true or false'],
+  ['hidden', (v) => typeof v === 'boolean', 'true or false'],
+  ['groupId', (v) => v === null || typeof v === 'string', 'a string'],
+  ['anchorId', (v) => v === null || typeof v === 'string', 'a string'],
+];
+
+type FieldRule = [string, (v: unknown) => boolean, string];
+
+const isString = (v: unknown): boolean => typeof v === 'string';
+const isNonNegative = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+
+// Optional style fields per kind (the editor writes them only when not default).
+const STYLE_FIELD_RULES: Partial<Record<string, ReadonlyArray<FieldRule>>> = {
+  richText: [
+    ['color', isString, 'a string'],
+    ['align', (v) => v === 'left' || v === 'center' || v === 'right', '"left", "center" or "right"'],
+  ],
+  image: [
+    ['fit', (v) => v === 'contain' || v === 'cover' || v === 'fill', '"contain", "cover" or "fill"'],
+    ['opacity', (v) => isNonNegative(v) && (v as number) <= 1, 'a number from 0 to 1'],
+  ],
+  data: [
+    ['color', isString, 'a string'],
+    ['fill', isString, 'a string'],
+    ['stroke', isString, 'a string'],
+    ['strokeWidth', isNonNegative, 'a non-negative number'],
+  ],
+};
+
+// The common fields, plus the style fields of the block's kind.
+export function validateCommonBlockFields(b: Record<string, unknown>, index: number): string | null {
+  const rules = [...COMMON_FIELD_RULES, ...(STYLE_FIELD_RULES[b.kind as string] ?? [])];
+  const bad = rules.find(([key, ok]) => b[key] !== undefined && !ok(b[key]));
+  return bad ? `Block ${index} ("${b.id}"): "${bad[0]}" must be ${bad[2]}` : null;
 }
 
 export function validateBlocks(blocks: unknown[], nodes?: unknown): string | null {
@@ -207,7 +257,11 @@ export function validateBlocks(blocks: unknown[], nodes?: unknown): string | nul
     if (error) return error;
   }
 
-  // Cross-reference connectors' anchor ids against the actual block set
+  return validateBlockReferences(blocks, nodes);
+}
+
+// Connector ends and scene nodes must point at blocks that exist in `blocks`.
+export function validateBlockReferences(blocks: unknown[], nodes?: unknown): string | null {
   const blockIds = new Set(blocks.map((raw) => (raw as Record<string, unknown>).id));
   for (const [i, raw] of blocks.entries()) {
     const b = raw as Record<string, unknown>;
@@ -215,11 +269,5 @@ export function validateBlocks(blocks: unknown[], nodes?: unknown): string | nul
     if (!blockIds.has(b.fromBlockId)) return `Block ${i} ("${b.id}"): connector's fromBlockId "${b.fromBlockId}" does not match any block in this scene`;
     if (!blockIds.has(b.toBlockId)) return `Block ${i} ("${b.id}"): connector's toBlockId "${b.toBlockId}" does not match any block in this scene`;
   }
-
-  if (nodes) {
-    const nodeError = validateSceneNodes(nodes, blocks);
-    if (nodeError) return nodeError;
-  }
-
-  return null;
+  return nodes ? validateSceneNodes(nodes, blocks) : null;
 }

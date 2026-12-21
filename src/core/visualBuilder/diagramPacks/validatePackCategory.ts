@@ -6,7 +6,8 @@ import {
   type PackCategoryFile,
 } from './packCategoryFormat';
 import { PACK_ID_PATTERN, PACK_LIMITS, type StylePackIssue } from './stylePackFormat';
-import { checkLocalizedLabel, checkUnknownFields, isRecord, packIssue } from './validatePackPrimitives';
+import { checkLocalizedLabel, checkUnknownFields, packIssue } from './validatePackPrimitives';
+import { isRecord } from '../../shared/valueHelpers';
 import { validatePackSvg } from './validatePackSvg';
 
 export type PackCategoryValidation = { ok: true; category: PackCategoryFile } | { ok: false; errors: StylePackIssue[] };

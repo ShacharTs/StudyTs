@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Brings the Prisma client and database up to date before dev starts, without failing on a file lock
+// Generates the Prisma client explicitly, without failing on a file lock
 // that does not matter. Windows keeps the query engine DLL locked while any old StudyTs process runs, so
 // `prisma generate` can fail with EPERM even when the client already matches the schema.
 const fs = require('fs');
@@ -45,4 +45,3 @@ function generateClient() {
 }
 
 generateClient();
-run('npx prisma migrate deploy');

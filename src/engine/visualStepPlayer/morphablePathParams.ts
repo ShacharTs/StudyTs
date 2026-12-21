@@ -64,6 +64,10 @@ function pairedPaths(fromD: string, toD: string): [string, string] | null {
 // Anime.js interpolates a path string number by number, so a straight-to-bent change turns into garbage mid-tween unless both ends share a layout.
 export function morphablePathParams(params: AnimationParams): AnimationParams {
   const record = params as unknown as Record<string, unknown>;
+  if (Array.isArray(record.d) && record.d.length === 2 && typeof record.d[0] === 'string' && typeof record.d[1] === 'string') {
+    const pair = pairedPaths(record.d[0], record.d[1]);
+    return pair ? { ...params, d: pair } : params;
+  }
   if (typeof record.d !== 'string') return params;
   const target = record.d;
   const sides = (el: Element): [string, string] => {

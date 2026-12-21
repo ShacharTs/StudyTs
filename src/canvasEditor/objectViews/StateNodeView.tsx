@@ -1,3 +1,4 @@
+import { cssVariables } from '@core/theme/cssVariables';
 import { useState } from 'react';
 import { setProp, type SceneObject } from '@canvasStore';
 import { BlurCommitInput } from '@components/shared/BlurCommitInput';
@@ -26,7 +27,7 @@ function NodeLabel({ obj, p }: { obj: SceneObject; p: SceneObject['props'] }) {
   const label = (p.label as string) ?? '';
 
   return (
-  <div className={`${styles.label} ${styles.labelBorderBox}`} style={{ '--c': themedColor(p.textColor as string | undefined), '--fs': `${(p.fontSize as number) ?? 11}pt` } as React.CSSProperties}>
+  <div className={`${styles.label} ${styles.labelBorderBox}`} style={cssVariables({ '--c': themedColor(p.textColor as string | undefined), '--fs': `${(p.fontSize as number) ?? 11}pt` })}>
     {editing ? (
       <BlurCommitInput
         autoFocus

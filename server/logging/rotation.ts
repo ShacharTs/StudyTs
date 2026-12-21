@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { errorMessage } from '../../src/core/shared/valueHelpers.js';
 
 export interface PruneResult {
   deleted: string[];
@@ -44,8 +45,20 @@ export function pruneOldestFiles(dir: string, prefix: string, keep: number): Pru
       fs.unlinkSync(path.join(dir, name));
       result.deleted.push(name);
     } catch (err) {
-      result.failed.push({ name, reason: err instanceof Error ? err.message : String(err) });
+      result.failed.push({ name, reason: errorMessage(err) });
     }
   }
   return result;
+}
+
+// Renames `name.log` to `name.1.log` (replacing an older one) once it is larger than maxBytes.
+export function rollOverIfLarger(file: string, maxBytes: number): boolean {
+  try {
+    if (fs.statSync(file).size <= maxBytes) return false;
+    fs.renameSync(file, file.replace(/\.log$/, '.1.log'));
+    return true;
+  } catch {
+    // No file yet, or another process rolled it first.
+    return false;
+  }
 }

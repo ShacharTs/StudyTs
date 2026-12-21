@@ -1,0 +1,59 @@
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 56px;
+  padding: var(--space-3) var(--space-4);
+}
+
+.row + .row {
+  border-top: 1px solid var(--color-hairline);
+}
+
+.text {
+  composes: textStack from '../designNext/ui/shared.module.css';
+}
+
+.title {
+  color: var(--color-ink);
+  font: var(--type-body-small-strong);
+}
+
+.hint {
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+.control {
+  composes: endControls from '../designNext/ui/shared.module.css';
+}
+
+.select {
+  width: min(220px, 40vw);
+}
+
+/* Figma SettingsRow Control=Value: a read-only value in mono. */
+.value {
+  color: var(--color-ink-subtle);
+  font: var(--type-mono-meta);
+  white-space: nowrap;
+}
+
+.field {
+  width: min(260px, 45vw);
+}

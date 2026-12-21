@@ -1,4 +1,3 @@
-// src/ai/chat/viewQuickActions.ts
 import { AI_TEXT } from '../../i18n/dictionary';
 import type { LocalizedText } from '../../i18n/localizedValue';
 import { translateAi } from '../../i18n/ai/translateAi';

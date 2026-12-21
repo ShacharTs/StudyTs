@@ -5,7 +5,8 @@
  * Per-week rendering lives in SidebarWeekSection.tsx; per-topic rows in SidebarNavItem.tsx.
  */
 
-import React from 'react';
+import { cssVariables } from '@core/theme/cssVariables';
+import React, { type ReactNode } from 'react';
 import { useCourseRegistry } from '../../core/courseRegistry/CourseRegistryContext';
 import { useLanguage } from '../../i18n/languageContext';
 import { isRtl as checkIsRtl } from '../../i18n/localizedValue';
@@ -14,8 +15,7 @@ import { SidebarWeekSection } from './SidebarWeekSection';
 import { onActivateKey } from '../ui/keyboardActivation';
 import styles from './Sidebar.module.css';
 import type { CourseDefinitionAPI } from '../../core/courseDataLoader';
-import { Film, Home, type LucideIcon } from 'lucide-react';
-import { translateAppShell } from '../../i18n/appShell/translateAppShell';
+import { Home, type LucideIcon } from 'lucide-react';
 
 function HubLink({ active, isRtl, label, onSelect, icon: Icon = Home }: { active: boolean; isRtl: boolean; label: string; onSelect: () => void; icon?: LucideIcon }) {
   return (
@@ -40,14 +40,13 @@ function CourseRow({ course: c, isActive, isRtl, title, onSelect }: { course: Co
       onKeyDown={onActivateKey(() => onSelect(c.id))}
     >
       {/* c.color is a 15% tint meant for card backgrounds, which made the dot almost invisible; the accent is solid. */}
-      <span className={styles.dot} style={{ background: c.accent || c.color || 'var(--ac)' }} />
-      <span className={styles.code}>{c.code}</span>
+      <span className={styles.dot} style={cssVariables({ '--dot': c.accent || c.color || 'var(--ac)' })} />
       <span className={styles.ellipsis}>{title}</span>
     </div>
   );
 }
 
-interface SidebarNavProps {
+export interface SidebarNavProps {
   isSidebarOpen: boolean;
   expandedWeeks: Record<string, boolean>;
   activeTopicId: string;
@@ -55,9 +54,21 @@ interface SidebarNavProps {
   onToggleWeek: (weekKey: string) => void;
   onSelectTopic: (topicId: string) => void;
   onSelectCourse: (courseId: string) => void;
-  // The visual steps page is a separate route; this entry sits under Courses Hub and highlights while open.
-  visualStepsActive?: boolean;
-  onOpenVisualSteps?: () => void;
+  // The app rail already carries Courses hub, so the main window omits that row.
+  hideHubLinks?: boolean;
+  // Optional content above the links; SidebarShell puts its lecture filter here.
+  toolbar?: ReactNode;
+}
+
+const asideClass = (isOpen: boolean): string => `sidebar ${styles.aside} ${isOpen ? styles.open : ''} ${isOpen ? '' : 'collapsed'}`;
+
+function HubLinks({ activeTopicId, isRtl, onSelectTopic }: { activeTopicId: string; isRtl: boolean; onSelectTopic: (id: string) => void; }) {
+  const { val } = useLanguage();
+  return (
+    <>
+      <HubLink active={activeTopicId === 'home'} isRtl={isRtl} label={val(HUB_TEXT.coursesHub)} onSelect={() => onSelectTopic('home')} />
+    </>
+  );
 }
 
 export const SidebarNav: React.FC<SidebarNavProps> = ({
@@ -68,8 +79,8 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
   onToggleWeek,
   onSelectTopic,
   onSelectCourse,
-  visualStepsActive = false,
-  onOpenVisualSteps,
+  hideHubLinks = false,
+  toolbar,
 }) => {
   const { val, resolveLocalized, lang } = useLanguage();
   const isRtl = checkIsRtl(lang);
@@ -79,17 +90,16 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
 
   return (
     <aside
-      className={`sidebar ${styles.aside} ${isSidebarOpen ? styles.open : ''} ${!isSidebarOpen ? 'collapsed' : ''}`}
+      className={asideClass(isSidebarOpen)}
       id="sidebar-nav"
+      data-sidebar-look="next"
     >
       <div className={styles.inner}>
-        <HubLink active={activeTopicId === 'home'} isRtl={isRtl} label={val(HUB_TEXT.coursesHub)} onSelect={() => onSelectTopic('home')} />
-        {onOpenVisualSteps && (
-          <HubLink active={visualStepsActive} isRtl={isRtl} label={translateAppShell('visualSteps', lang)} onSelect={onOpenVisualSteps} icon={Film} />
-        )}
+        {toolbar}
+        {!hideHubLinks && <HubLinks activeTopicId={activeTopicId} isRtl={isRtl} onSelectTopic={onSelectTopic} />}
 
         <div className={styles.sectionLabel}>
-          Courses
+          {val(HUB_TEXT.sidebarCourses)}
         </div>
 
         {/* Course List */}
@@ -107,31 +117,20 @@ export const SidebarNav: React.FC<SidebarNavProps> = ({
 
             {/* Week Sections */}
             <div className={styles.weeks}>
-              {Object.entries(courseCatalog).map(([weekKey, weekData]) => {
-                const isExpanded = expandedWeeks[weekKey] ?? true;
-                const onToggle = () => {
-                  // Navigate to first topic when clicking week header
-                  if (!isExpanded && weekData.lectures.length > 0) {
-                    onSelectTopic(weekData.lectures[0].id);
-                  }
-                  onToggleWeek(weekKey);
-                };
-
-                return (
-                  <SidebarWeekSection
-                    key={weekKey}
-                    weekTitle={resolveLocalized(weekData.title)}
-                    lectures={weekData.lectures}
-                    practice={weekData.practice}
-                    isExpanded={isExpanded}
-                    isRtl={isRtl}
-                    activeTopicId={activeTopicId}
-                    onToggle={onToggle}
-                    onSelectTopic={onSelectTopic}
-                    resolveLocalized={resolveLocalized}
-                  />
-                );
-              })}
+              {Object.entries(courseCatalog).map(([weekKey, weekData]) => (
+                <SidebarWeekSection
+                  key={weekKey}
+                  weekTitle={resolveLocalized(weekData.title)}
+                  lectures={weekData.lectures}
+                  practice={weekData.practice}
+                  isExpanded={expandedWeeks[weekKey] ?? true}
+                  isRtl={isRtl}
+                  activeTopicId={activeTopicId}
+                  onToggle={() => onToggleWeek(weekKey)}
+                  onSelectTopic={onSelectTopic}
+                  resolveLocalized={resolveLocalized}
+                />
+              ))}
             </div>
           </>
         )}

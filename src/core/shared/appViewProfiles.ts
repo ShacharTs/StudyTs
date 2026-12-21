@@ -1,4 +1,3 @@
-// src/core/shared/appViewProfiles.ts
 import type { AppViewKind } from './appViewContext';
 
 export interface AppViewProfile {

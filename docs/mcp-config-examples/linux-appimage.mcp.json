@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "studyts": {
+      "command": "/home/YOUR_NAME/Applications/StudyTs-1.0.0-linux-x86_64.AppImage",
+      "args": [
+        "--mcp"
+      ]
+    }
+  }
+}

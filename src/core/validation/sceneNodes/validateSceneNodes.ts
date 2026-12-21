@@ -61,20 +61,22 @@ function validateBoxNode(id: string, n: Record<string, unknown>, ctx: SceneNodeC
   return null;
 }
 
-function validateOneNode(id: string, rawNode: unknown, ctx: SceneNodeContext): string | null {
-  if (!rawNode || typeof rawNode !== 'object') {
-    return `Node "${id}" is not an object`;
-  }
+// The id and kind every node needs, whatever its kind.
+function nodeHeaderError(id: string, rawNode: unknown): string | null {
+  if (!rawNode || typeof rawNode !== 'object') return `Node "${id}" is not an object`;
   const n = rawNode as Record<string, unknown>;
-  if (typeof n.id !== 'string') {
-    return `Node "${id}" is missing a string "id"`;
-  }
-  if (n.id !== id) {
-    return `Node key "${id}" does not match node.id "${n.id}"`;
-  }
+  if (typeof n.id !== 'string') return `Node "${id}" is missing a string "id"`;
+  if (n.id !== id) return `Node key "${id}" does not match node.id "${n.id}"`;
   if (n.kind !== 'text' && n.kind !== 'blockRef' && n.kind !== 'box') {
     return `Node "${id}" has invalid kind "${n.kind}". Valid node kinds: text, blockRef, box`;
   }
+  return null;
+}
+
+function validateOneNode(id: string, rawNode: unknown, ctx: SceneNodeContext): string | null {
+  const headerError = nodeHeaderError(id, rawNode);
+  if (headerError) return headerError;
+  const n = rawNode as Record<string, unknown>;
 
   if (n.kind === 'text') return validateTextNode(id, n);
   if (n.kind === 'blockRef') return validateBlockRefNode(id, n, ctx);

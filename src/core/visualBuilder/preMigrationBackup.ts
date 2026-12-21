@@ -1,5 +1,6 @@
 import type { VisualSpec } from '../types/visualSpec';
 import { STORAGE_KEYS } from '../shared/storageKeys';
+import { readJsonPref, removePref, writeJsonPref } from '../shared/prefs';
 
 // One slot per spec id: the copy only has to outlive the migration until the user's next successful save.
 export function preMigrationBackupKey(specId: string): string {
@@ -7,14 +8,13 @@ export function preMigrationBackupKey(specId: string): string {
 }
 
 export function writePreMigrationBackup(spec: VisualSpec): void {
-  localStorage.setItem(preMigrationBackupKey(spec.id), JSON.stringify(spec));
+  writeJsonPref(preMigrationBackupKey(spec.id), spec);
 }
 
 export function readPreMigrationBackup(specId: string): VisualSpec | null {
-  const raw = localStorage.getItem(preMigrationBackupKey(specId));
-  return raw === null ? null : (JSON.parse(raw) as VisualSpec);
+  return readJsonPref<VisualSpec | null>(preMigrationBackupKey(specId), null);
 }
 
 export function clearPreMigrationBackup(specId: string): void {
-  localStorage.removeItem(preMigrationBackupKey(specId));
+  removePref(preMigrationBackupKey(specId));
 }

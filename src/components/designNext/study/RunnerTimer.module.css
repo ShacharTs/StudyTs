@@ -1,0 +1,66 @@
+.timer {
+  padding: 2px var(--space-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--color-ink-muted);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.warn {
+  border-color: var(--color-warning);
+  background: var(--warning-12);
+  color: var(--color-warning);
+}
+
+.critical {
+  border-color: var(--color-danger);
+  background: var(--danger-12);
+  color: var(--color-danger);
+}
+
+.announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* DifficultyBars (merged from DifficultyBars.module.css) */
+.bars {
+  display: inline-flex;
+  flex: none;
+  align-items: flex-end;
+  gap: 2px;
+  height: 14px;
+}
+
+.bar {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--color-hairline-strong);
+}
+
+.bar:nth-child(1) { height: 5.5px; }
+.bar:nth-child(2) { height: 8px; }
+.bar:nth-child(3) { height: 10.5px; }
+.bar:nth-child(4) { height: 13px; }
+
+.bars[data-level='1'] .bar[data-on='true'],
+.bars[data-level='2'] .bar[data-on='true'] { background: var(--color-primary); }
+.bars[data-level='3'] .bar[data-on='true'] { background: var(--color-warning); }
+.bars[data-level='4'] .bar[data-on='true'] { background: var(--color-danger); }
+
+/* StudyDetail (merged from StudyDetail.module.css) */
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.hint {
+  color: var(--color-ink-subtle);
+}

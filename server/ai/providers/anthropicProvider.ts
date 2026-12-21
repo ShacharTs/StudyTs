@@ -18,17 +18,23 @@ const toolUseBlock = (tc: AiToolCall) => ({
   input: parseToolArguments(tc.function.arguments),
 });
 
+// A tool result goes back to Anthropic as a user turn.
+function toolResultMessage(msg: AiMessage): AnthropicMessage {
+  return {
+    role: 'user',
+    content: [{ type: 'tool_result', tool_use_id: msg.tool_call_id || 'unknown_tool_call', content: msg.content || '' }],
+  };
+}
+
+// An assistant turn with tool calls is text (if any) followed by tool_use blocks.
+function assistantToolMessage(msg: AiMessage, toolCalls: NonNullable<AiMessage['tool_calls']>): AnthropicMessage {
+  const text: unknown[] = msg.content ? [{ type: 'text', text: msg.content }] : [];
+  return { role: 'assistant', content: [...text, ...toolCalls.map(toolUseBlock)] };
+}
+
 function toAnthropicMessage(msg: AiMessage): AnthropicMessage {
-  if (msg.role === 'tool') {
-    return {
-      role: 'user',
-      content: [{ type: 'tool_result', tool_use_id: msg.tool_call_id || 'unknown_tool_call', content: msg.content || '' }],
-    };
-  }
-  if (msg.role === 'assistant' && msg.tool_calls && msg.tool_calls.length > 0) {
-    const text: unknown[] = msg.content ? [{ type: 'text', text: msg.content }] : [];
-    return { role: 'assistant', content: [...text, ...msg.tool_calls.map(toolUseBlock)] };
-  }
+  if (msg.role === 'tool') return toolResultMessage(msg);
+  if (msg.role === 'assistant' && msg.tool_calls && msg.tool_calls.length > 0) return assistantToolMessage(msg, msg.tool_calls);
   return { role: msg.role === 'assistant' ? 'assistant' : 'user', content: msg.content || '' };
 }
 
@@ -63,23 +69,31 @@ function messagesEndpoint(baseUrl: string): string {
   return base.endsWith('/messages') ? base : `${base}/messages`;
 }
 
+function toToolCalls(blocks: AnthropicBlock[]): AiResponse['toolCalls'] {
+  const toolUse = blocks.filter((c) => c.type === 'tool_use');
+  if (toolUse.length === 0) return undefined;
+  return toolUse.map((b) => ({
+    id: b.id as string,
+    type: 'function' as const,
+    function: { name: b.name as string, arguments: JSON.stringify(b.input) },
+  }));
+}
+
+function toUsage(usage?: { input_tokens?: number; output_tokens?: number }): AiResponse['usage'] {
+  return { inputTokens: usage?.input_tokens ?? 0, outputTokens: usage?.output_tokens ?? 0 };
+}
+
 function toAiResponse(data: { content?: AnthropicBlock[]; usage?: { input_tokens?: number; output_tokens?: number } }): AiResponse {
   const blocks = data?.content ?? [];
-  const toolUse = blocks.filter((c) => c.type === 'tool_use');
   return {
     text: blocks.find((c) => c.type === 'text')?.text ?? '',
-    toolCalls: toolUse.length > 0
-      ? toolUse.map((b) => ({
-          id: b.id as string,
-          type: 'function' as const,
-          function: { name: b.name as string, arguments: JSON.stringify(b.input) },
-        }))
-      : undefined,
-    usage: {
-      inputTokens: data?.usage?.input_tokens ?? 0,
-      outputTokens: data?.usage?.output_tokens ?? 0,
-    },
+    toolCalls: toToolCalls(blocks),
+    usage: toUsage(data?.usage),
   };
+}
+
+function errorText(data: { error?: { message?: string }; message?: string } | undefined): string {
+  return data?.error?.message ?? data?.message ?? 'Unknown error';
 }
 
 export async function sendAnthropicMessage(
@@ -102,7 +116,7 @@ export async function sendAnthropicMessage(
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new AiProviderError(response.status, data?.error?.message ?? data?.message ?? 'Unknown error');
+    throw new AiProviderError(response.status, errorText(data));
   }
   return toAiResponse(data);
 }

@@ -1,11 +1,14 @@
 import type { AiTool } from '@core/shared/aiTypes';
-import { CONTENT_EDITOR_TOOLS, executeContentEditorTool } from './contentEditor';
+import { CONTENT_EDITOR_TOOLS } from './contentEditor/toolSchemas';
+import { executeContentEditorTool } from './contentEditor/executeContentEditorTool';
 import { VISUAL_LECTURE_TOOLS, executeVisualLectureTool } from './contentEditor/visualLectureTool';
 import { SOURCE_EDITOR_TOOLS, executeSourceEditorTool, type SourceEditorArgs } from './sourceEditorTools';
 import { WEB_RESEARCH_TOOLS, executeWebResearchTool } from './webResearchTools';
 import { FILE_INSPECTION_TOOLS, executeFileInspectionTool } from './fileInspectionTools';
-import { CANVAS_GENERATOR_TOOLS, executeCanvasGeneratorTool } from './canvasGenerator';
+import { CANVAS_GENERATOR_TOOLS } from './canvasGenerator/toolSchemas';
+import { executeCanvasGeneratorTool } from './canvasGenerator/executeCanvasGeneratorTool';
 import { isMcpToolName, executeMcpTool } from './mcpTools';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 export const ALL_AI_TOOLS: AiTool[] = [
   ...CONTENT_EDITOR_TOOLS,
@@ -51,6 +54,6 @@ export async function executeUnifiedTool(toolName: string, args: Record<string, 
     if (isMcpToolName(toolName)) return await executeMcpTool(toolName, args, options?.fetchFn);
     return { success: false, error: `Unrecognized AI tool '${toolName}'.` };
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    return { success: false, error: errorMessage(err) };
   }
 }

@@ -1,5 +1,6 @@
 import type { ToolExecutionResult } from '../toolExecutionResult';
 import type { AiTool } from '@core/shared/aiTypes';
+import { errorMessage } from '@core/shared/valueHelpers';
 
 export const WEB_RESEARCH_TOOLS: AiTool[] = [
   {
@@ -46,11 +47,6 @@ export function extractYouTubeVideoId(input: string): string | null {
   if (match) return match[1];
   if (/^[\w-]{11}$/.test(input.trim())) return input.trim();
   return null;
-}
-
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 async function fetchWebContent(args: Record<string, unknown>, fetchFn: typeof fetch): Promise<ToolExecutionResult> {

@@ -8,6 +8,8 @@ function isLeaf(node: unknown): node is TranslationLeaf {
   return typeof candidate.en === 'string';
 }
 
+const isNested = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
 export function collectTranslationLeaves(namespaces: Record<string, object>): Map<string, TranslationLeaf> {
   const leaves = new Map<string, TranslationLeaf>();
 
@@ -15,11 +17,8 @@ export function collectTranslationLeaves(namespaces: Record<string, object>): Ma
     for (const [key, value] of Object.entries(current)) {
       if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
       const path = prefix ? `${prefix}.${key}` : key;
-      if (isLeaf(value)) {
-        leaves.set(path, value);
-      } else if (value && typeof value === 'object' && !Array.isArray(value)) {
-        walk(value as Record<string, unknown>, path);
-      }
+      if (isLeaf(value)) leaves.set(path, value);
+      else if (isNested(value)) walk(value, path);
     }
   }
 

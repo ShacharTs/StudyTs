@@ -36,7 +36,7 @@ function ensureNode(nodes: NodeMap, id: string): ParsedNode {
   return node;
 }
 
-/** A line inside a class block: a <<stereotype>>, or an attribute (compartment 1) / method (compartment 2). */
+// A line inside a class block: a <<stereotype>>, or an attribute (compartment 1) / method (compartment 2).
 function addMember(nodes: NodeMap, className: string, line: string): void {
   const node = ensureNode(nodes, className);
   if (line.startsWith('<<')) {

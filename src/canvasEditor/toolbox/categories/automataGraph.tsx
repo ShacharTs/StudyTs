@@ -3,11 +3,11 @@ import { spawnItem } from '../spawnItem';
 
 export const AutomataGraphCategory: ToolboxCategory = {
   id: 'automata-graph',
-  title: 'Automata & Graph Theory',
+  titleKey: 'toolbox.categories.automataGraph',
   items: [
     {
       id: 'automata-state',
-      label: 'State',
+      labelKey: 'toolbox.items.automata-state',
       icon: (
         <svg width="24" height="24" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.5"/>
@@ -18,7 +18,7 @@ export const AutomataGraphCategory: ToolboxCategory = {
     },
     {
       id: 'automata-start-state',
-      label: 'Start State',
+      labelKey: 'toolbox.items.automata-start-state',
       icon: (
         <svg width="24" height="24" viewBox="0 0 24 24">
           <circle cx="14" cy="12" r="6" fill="none" stroke="currentColor" strokeWidth="1.5"/>
@@ -29,7 +29,7 @@ export const AutomataGraphCategory: ToolboxCategory = {
     },
     {
       id: 'automata-accept-state',
-      label: 'Accept State',
+      labelKey: 'toolbox.items.automata-accept-state',
       icon: (
         <svg width="24" height="24" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.5"/>
@@ -40,7 +40,7 @@ export const AutomataGraphCategory: ToolboxCategory = {
     },
     {
       id: 'automata-directed-edge',
-      label: 'Straight Arrow',
+      labelKey: 'toolbox.items.automata-directed-edge',
       icon: (
         <svg width="24" height="24" viewBox="0 0 24 24">
           <path d="M4 12 h14 m-4 -4 l4 4 l-4 4" fill="none" stroke="currentColor" strokeWidth="1.5"/>
@@ -50,7 +50,7 @@ export const AutomataGraphCategory: ToolboxCategory = {
     },
     {
       id: 'automata-bidirectional-edge',
-      label: 'Bidirectional Edge',
+      labelKey: 'toolbox.items.automata-bidirectional-edge',
       icon: (
         <svg width="24" height="24" viewBox="0 0 24 24">
           <path d="M4 12 h16 m-12 -4 l-4 4 l4 4 m8 -8 l4 4 l-4 4" fill="none" stroke="currentColor" strokeWidth="1.5"/>
@@ -60,7 +60,7 @@ export const AutomataGraphCategory: ToolboxCategory = {
     },
     {
       id: 'automata-curved-edge',
-      label: 'Curved Arrow',
+      labelKey: 'toolbox.items.automata-curved-edge',
       icon: (
         <svg width="24" height="24" viewBox="0 0 24 24">
           <path d="M4 16 Q 12 4 20 16 m-4 0 l4 0 l0 -4" fill="none" stroke="currentColor" strokeWidth="1.5"/>

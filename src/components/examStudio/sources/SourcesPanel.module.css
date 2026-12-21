@@ -1,0 +1,65 @@
+/* The sources list: one framed list, a row per source, with its actions at the end of the row. */
+
+.panel { display: grid; gap: var(--space-3); min-inline-size: 0; }
+
+.empty { margin: 0; color: var(--color-ink-subtle); }
+
+.list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-1);
+  list-style: none;
+}
+.list:empty { display: none; }
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px var(--space-3);
+  border-block-start: 1px solid var(--color-hairline);
+}
+.row:first-child { border-block-start: 0; }
+.row[data-hidden='true'] .text,
+.row[data-hidden='true'] .fileIcon { opacity: 0.55; }
+
+.text { display: grid; gap: 2px; flex: 1; min-inline-size: 200px; }
+/* Figma SourceRow: Body/Small Strong name, Mono/Micro meta; a failed read is a danger line. */
+.name { composes: title from '../../courseHub/TopicRow.module.css'; }
+.meta { color: var(--color-ink-tertiary); font: var(--type-mono-micro); letter-spacing: 0.2px; }
+.problem { color: var(--color-danger); font: var(--type-mono-micro); letter-spacing: 0.2px; }
+.fileIcon { composes: chevron from '../bank/QuestionBank.module.css'; }
+.fileIcon[data-failed='true'] { color: var(--color-danger); }
+.actions { display: flex; gap: var(--space-2); align-items: center; }
+
+/* The open PDF takes the whole row width under the source, and scrolls inside itself. */
+.viewer { flex-basis: 100%; display: grid; gap: var(--space-2); min-inline-size: 0; }
+.pages {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: center;
+  max-block-size: 70dvh;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-3);
+}
+.pages canvas { display: block; max-inline-size: 900px; background: white; }
+.json {
+  margin: 0;
+  max-block-size: 70dvh;
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-3);
+  color: var(--color-ink);
+  font: var(--type-mono-micro);
+  white-space: pre-wrap;
+  word-break: break-word;
+}

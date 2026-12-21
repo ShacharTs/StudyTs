@@ -1,4 +1,3 @@
-// src/components/courseHub/funnyTopicTitle.ts
 /** Easter egg: a topic saved with an empty title gets one of these jokes instead of failing. */
 import { HUB_TEXT } from '@i18n';
 

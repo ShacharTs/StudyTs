@@ -1,10 +1,12 @@
-import type { CanvasBlock, CanvasPage, SceneOp, ManualSceneOp } from '@core/types/canvasScene';
-import { validateBlocks } from '@core/validation/blocks';
+import type { CanvasBlock, CanvasPage, ManualSceneOp } from '@core/types/canvasScene';
+import { validateBlocks } from '@core/validation/blocks/validateBlocks';
 import { buildDefaultCanvasScene, A4_CANVAS_BOUNDS } from './defaultCanvasScene';
-import { SCENE_CHANGED_EVENT } from '@core/canvasBlocks/sceneChangedEvent';
-import { normalizeSceneOps } from './normalizeSceneOps';
+import { announceSceneChanged } from '@core/canvasBlocks/sceneChangedEvent';
+import { readSceneOps, aiSceneOpsProblem, CONVERT_EXAMPLE } from '@core/aiTools/sceneOpsInput';
 import { executeGenerateUmlDiagram } from '../umlDiagram/executeGenerateUmlDiagram';
 import { clampSize, type BlockRect, resolveNonOverlappingPosition } from '../../../core/geometry/blockPlacement';
+import { errorMessage } from '@core/shared/valueHelpers';
+import { sceneBlocks } from '@core/canvasBlocks/sceneBlocks';
 
 function clampAndDeoverlapBlocks(blocks: CanvasBlock[]): CanvasBlock[] {
   const placed: BlockRect[] = [];
@@ -18,43 +20,15 @@ function clampAndDeoverlapBlocks(blocks: CanvasBlock[]): CanvasBlock[] {
   });
 }
 
-function checkDisallowedOps(ops: (SceneOp | ManualSceneOp)[]): string | null {
-  for (const op of ops) {
-    const opName = (op as { op?: string })?.op;
-    if (opName === 'replaceScene' || opName === 'replaceBoxContent') {
-      return `Operation "${opName}" is not permitted via AI tooling`;
-    }
-    if (opName === 'insertBlock') {
-      const block = (op as { block?: unknown }).block;
-      if (!block || typeof block !== 'object') {
-        return `insertBlock needs a "block" object with id, kind, x, y, width, height plus the fields of its kind. ${CONVERT_EXAMPLE}`;
-      }
-      const valErr = validateBlocks([block as CanvasBlock]);
-      if (valErr) {
-        return `Invalid block structure: ${valErr}`;
-      }
-    }
-  }
-  return null;
-}
-
-const CONVERT_EXAMPLE =
-  'To turn an existing block into another kind (text box to table) use one replaceBlock op: {"op":"replaceBlock","targetId":"<block id>","block":{"kind":"data","format":"table","columns":["A","B"],"rows":[["1","2"]]}} — it keeps the block position and size.';
 const OPS_EXAMPLE = '{"sceneId":"<scene id>","ops":[{"op":"setField","targetId":"b1","fields":{"body":"new text"}}]}';
 
-/** Models often send ops as a JSON string, a single op object, or under another key; accept those instead of failing. */
-export function normalizeOps(args: Record<string, unknown>): (SceneOp | ManualSceneOp)[] {
-  let raw: unknown = args.ops ?? args.operations ?? args.operation;
-  if (typeof raw === 'string') {
-    try {
-      raw = JSON.parse(raw);
-    } catch {
-      return [];
-    }
+// Why the call cannot be sent as given (the message teaches the model the right shape), or null.
+function applyOpsInputProblem(sceneId: unknown, ops: ReturnType<typeof readSceneOps>, args: Record<string, unknown>): string | null {
+  if (!sceneId || typeof sceneId !== 'string') return `sceneId must be a string. Expected call shape: ${OPS_EXAMPLE}`;
+  if (ops.length === 0) {
+    return `ops must be a non-empty array of operations; you sent keys [${Object.keys(args).join(', ')}]. Expected call shape: ${OPS_EXAMPLE}. ${CONVERT_EXAMPLE} To build a whole new canvas use create_custom_canvas instead.`;
   }
-  if (Array.isArray(raw)) return normalizeSceneOps(raw);
-  if (raw && typeof raw === 'object' && 'op' in raw) return normalizeSceneOps([raw]);
-  return [];
+  return aiSceneOpsProblem(ops);
 }
 
 async function executeApplySceneOps(
@@ -62,18 +36,10 @@ async function executeApplySceneOps(
   fetchFn: typeof fetch
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
   const sceneId = args.sceneId as string;
-  const ops = normalizeOps(args);
+  const ops = readSceneOps(args.ops ?? args.operations ?? args.operation);
 
-  if (!sceneId || typeof sceneId !== 'string') return { success: false, error: `sceneId must be a string. Expected call shape: ${OPS_EXAMPLE}` };
-  if (ops.length === 0) {
-    return {
-      success: false,
-      error: `ops must be a non-empty array of operations; you sent keys [${Object.keys(args).join(', ')}]. Expected call shape: ${OPS_EXAMPLE}. ${CONVERT_EXAMPLE} To build a whole new canvas use create_custom_canvas instead.`,
-    };
-  }
-
-  const disallowedError = checkDisallowedOps(ops);
-  if (disallowedError) return { success: false, error: disallowedError };
+  const inputProblem = applyOpsInputProblem(sceneId, ops, args);
+  if (inputProblem) return { success: false, error: inputProblem };
 
   try {
     const res = await fetchFn('/api/canvas-editor/save', {
@@ -97,7 +63,7 @@ async function executeApplySceneOps(
       },
     };
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    return { success: false, error: errorMessage(err) };
   }
 }
 
@@ -133,33 +99,45 @@ async function sendCustomCanvasSave(scene: { id?: string; pages?: CanvasPage[]; 
   return {
     success: true,
     data: {
-      message: `Saved ${scene.blocks?.length || 0} interactive canvas blocks to ${scene.id}/scene.ts on disk.`,
+      message: `Saved ${sceneBlocks(scene).length} interactive canvas blocks to ${scene.id}/scene.ts on disk.`,
       scene,
     },
   };
 }
 
-/** Validates the supplied blocks/pages and clamps page blocks in place. Returns an error message, or null when fine. */
+// Validates the supplied blocks/pages and clamps page blocks in place. Returns an error message, or null when fine.
 function prepareCustomCanvasInput(blocks: CanvasBlock[] | undefined, pages: CanvasPage[] | undefined): string | null {
   const blockError = blocks && blocks.length > 0 ? validateBlocks(blocks) : null;
   if (blockError) return `Invalid blocks: ${blockError}`;
 
   for (const page of pages ?? []) {
-    if (!Array.isArray(page.blocks) || page.blocks.length === 0) continue;
-    const pageError = validateBlocks(page.blocks);
-    if (pageError) return `Invalid blocks on page ${page.name || page.id}: ${pageError}`;
-    page.blocks = clampAndDeoverlapBlocks(page.blocks);
+    const pageError = prepareCustomPage(page);
+    if (pageError) return pageError;
   }
   return null;
+}
+
+function prepareCustomPage(page: CanvasPage): string | null {
+  if (!Array.isArray(page.blocks) || page.blocks.length === 0) return null;
+  const pageError = validateBlocks(page.blocks);
+  if (pageError) return `Invalid blocks on page ${page.name || page.id}: ${pageError}`;
+  page.blocks = clampAndDeoverlapBlocks(page.blocks);
+  return null;
+}
+
+function customCanvasIdentity(args: Record<string, unknown>) {
+  return {
+    sceneId: (args.sceneId as string) || `scene-${Date.now()}`,
+    title: (args.title as string | Record<string, string | undefined>) || 'New Scene',
+    engineType: (args.engineType as string) || 'multimodal',
+  };
 }
 
 async function executeCreateCustomCanvas(
   args: Record<string, unknown>,
   fetchFn: typeof fetch
 ): Promise<{ success: boolean; data?: unknown; error?: string }> {
-  const sceneId = (args.sceneId as string) || `scene-${Date.now()}`;
-  const title = (args.title as string | Record<string, string | undefined>) || 'New Scene';
-  const engineType = (args.engineType as string) || 'multimodal';
+  const { sceneId, title, engineType } = customCanvasIdentity(args);
   const customBlocks = args.blocks as CanvasBlock[] | undefined;
   const customPages = args.pages as CanvasPage[] | undefined;
 
@@ -171,13 +149,12 @@ async function executeCreateCustomCanvas(
   try {
     return await sendCustomCanvasSave(scene, fetchFn);
   } catch (err) {
-    return { success: false, error: err instanceof Error ? err.message : String(err) };
+    return { success: false, error: errorMessage(err) };
   }
 }
 
 function announceSceneChange(sceneId: unknown): void {
-  if (typeof window === 'undefined' || typeof sceneId !== 'string') return;
-  window.dispatchEvent(new CustomEvent(SCENE_CHANGED_EVENT, { detail: { sceneId } }));
+  if (typeof sceneId === 'string') announceSceneChanged(sceneId);
 }
 
 async function runCanvasTool(

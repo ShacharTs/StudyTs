@@ -2,7 +2,7 @@ import { themedColor, themedFill } from './themeColors';
 import { fitToBox, ngonVertices, starVertices } from '@core/geometry/outline/polygon';
 import type { Point } from '@core/geometry/geometryPrimitives';
 
-/** Rectangle body (top 78% of the box) with a triangular tail whose tip touches the bottom edge. */
+// Rectangle body (top 78% of the box) with a triangular tail whose tip touches the bottom edge.
 function calloutPoints(w: number, h: number, tailX: number): string {
   const bodyH = h * 0.78;
   const tip = Math.min(0.95, Math.max(0.05, tailX)) * w;
@@ -14,7 +14,7 @@ type PolygonFn = (w: number, h: number, tailX: number) => string;
 
 const pt = (x: number, y: number) => `${x.toFixed(2)},${y.toFixed(2)}`;
 
-/** Vertices (unit box) scaled to the shape size as an SVG points string. */
+// Vertices (unit box) scaled to the shape size as an SVG points string.
 function toPoints(vertices: Point[], w: number, h: number): string {
   return vertices.map((v) => pt(v.x * w, v.y * h)).join(' ');
 }

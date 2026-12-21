@@ -1,26 +1,19 @@
 import { useEffect, useLayoutEffect } from 'react';
 import { create } from 'zustand';
 import { useCanvasStore } from '@canvasStore';
+import { readPref, writePref } from '@core/shared/prefs';
 
-export const GRID_PREFERENCE_KEY = 'canvasEditor.showGrid';
+const GRID_PREFERENCE_KEY = 'canvasEditor.showGrid';
 export const GUIDES_PREFERENCE_KEY = 'canvasEditor.showGuides';
 
 /** Storage can be blocked (private mode, disabled site data); the toggle then only lasts for this session. */
 export function readViewFlag(key: string, fallback: boolean): boolean {
-  try {
-    const raw = window.localStorage.getItem(key);
-    return raw === null ? fallback : raw === 'true';
-  } catch {
-    return fallback;
-  }
+  const raw = readPref(key);
+  return raw === null ? fallback : raw === 'true';
 }
 
 export function writeViewFlag(key: string, value: boolean): void {
-  try {
-    window.localStorage.setItem(key, String(value));
-  } catch {
-    // Blocked storage must not break the toggle itself; the in-memory value still changes.
-  }
+  writePref(key, String(value));
 }
 
 interface GuidesVisibilityState {

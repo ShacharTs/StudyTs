@@ -1,0 +1,17 @@
+.browser { display: flex; flex-direction: column; border: 1px solid var(--border-color); border-radius: 8px; overflow: hidden; background: var(--bg-card); }
+.bar { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--border-color); background: var(--bg-secondary); }
+.address { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--fs-sm); }
+.button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; border-radius: 6px; background: transparent; color: var(--text-primary); cursor: pointer; }
+.button:hover { background: var(--bg-card); }
+.frame { display: block; width: 100%; height: 70dvh; border: 0; background: var(--bg-card); }
+.hint { margin: 0; padding: 6px 10px; color: var(--text-3); font-size: var(--fs-sm); border-top: 1px solid var(--border-color); }
+.previewWrap { padding: 20px; display: flex; justify-content: center; background: var(--bg-card); }
+.previewCard { display: flex; flex-direction: column; width: 100%; max-width: 560px; border: 1px solid var(--border-color); border-radius: 10px; overflow: hidden; background: var(--bg-secondary); text-decoration: none; color: inherit; }
+.previewImage { width: 100%; max-height: 240px; object-fit: cover; display: block; background: var(--bg-card); }
+.previewBody { display: flex; flex-direction: column; gap: 8px; padding: 16px; }
+.previewSite { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--text-secondary); }
+.previewFavicon { width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
+.previewTitle { margin: 0; font-size: 1.05rem; font-weight: 600; color: var(--text-primary); line-height: 1.35; }
+.previewDesc { margin: 0; font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.previewCta { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; align-self: flex-start; padding: 8px 14px; border-radius: 8px; background: var(--accent, #2563eb); color: #fff; font-size: var(--fs-sm); font-weight: 500; text-decoration: none; }
+.previewCta:hover { opacity: 0.92; }

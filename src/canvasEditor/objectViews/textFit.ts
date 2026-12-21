@@ -26,13 +26,3 @@ export function computeGrownSize(
   if (!overflowsH) return null;
   return { w: currentW, h: neededH };
 }
-
-const MIN_FORMULA_FONT_PX = 6;
-
-export function fitFontSize(baseFontSize: number, w: number, h: number): number {
-  // obj.w/obj.h are in mm. Mirrors PortDots.tsx's dotRadius() clamp shape (Math.min(cap,
-  // min(w,h) * factor)) rather than a flat per-dimension budget, so the font actually
-  // shrinks for realistic small boxes instead of only kicking in below ~5mm tall.
-  const fitted = Math.min(baseFontSize, Math.min(w, h) * 0.9);
-  return Math.max(MIN_FORMULA_FONT_PX, Math.floor(fitted));
-}

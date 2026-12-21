@@ -1,5 +1,5 @@
 import type { Point } from '../geometry/geometryPrimitives';
-import type { BuilderShape, VisualElementSpec } from '../types/visualSpec';
+import type { BuilderShape, DraftElement } from '../types/visualSpec';
 import { DEFAULT_STAGE } from '../shared/stageSize';
 import { DEFAULT_SHAPE_COLOR, GLOW_OFF } from './builderColors';
 import { MIN_SIZE, diamondPath, linePath, pointerPath, trianglePath, type GeometryBox } from './builderGeometry';
@@ -34,8 +34,6 @@ export function presetOfRef(ref: string): PresetShape | undefined {
   return pack === 'preset' ? SHAPE_PRESETS.find((preset) => preset.shape === shape)?.shape : undefined;
 }
 
-export const shapeLabel = (shape?: BuilderShape): string => SHAPE_PRESETS.find((preset) => preset.shape === shape)?.label ?? 'Shape';
-
 export const DEFAULT_VIEW_WIDTH = DEFAULT_STAGE.w;
 
 // 1 view unit = 1 px at 100 percent zoom; sizes are fractions of the view width so a new shape looks as big as lecture content at any view box.
@@ -68,7 +66,7 @@ export function labelBox(box: GeometryBox): GeometryBox {
   return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
 }
 
-export function createLabel(parentId: string, box: GeometryBox, text: string): VisualElementSpec {
+export function createLabel(parentId: string, box: GeometryBox, text: string): DraftElement {
   const place = labelBox(box);
   return {
     id: `${parentId}-label`,
@@ -80,7 +78,7 @@ export function createLabel(parentId: string, box: GeometryBox, text: string): V
   };
 }
 
-type MainFactory = (id: string, box: GeometryBox) => VisualElementSpec;
+type MainFactory = (id: string, box: GeometryBox) => DraftElement;
 
 const center = (box: GeometryBox): Point => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 });
 const textFrame = (box: GeometryBox) => ({ x: box.x, y: box.y, width: box.w, height: box.h });
@@ -117,12 +115,12 @@ const MAIN_FACTORIES: Record<PresetShape, MainFactory> = {
   arrow: lineFactory('arrow'),
   text: textFactory('text', 'Text', { '--label-size': '1.15rem' }),
   heading: textFactory('heading', 'Heading', { '--label-size': '2.2rem', '--label-weight': 800 }),
-  caption: textFactory('caption', 'Caption', { '--label-size': '0.85rem', '--label-weight': 400 }),
+  caption: (id, box) => ({ id, kind: 'bubble', attrs: textFrame(box), content: 'Caption', style: { '--bubble-color': DEFAULT_SHAPE_COLOR }, builder: { shape: 'caption' } }),
   note: (id, box) => ({ id, kind: 'bubble', attrs: textFrame(box), content: '**Note** — write here', style: { '--bubble-color': DEFAULT_SHAPE_COLOR }, builder: { shape: 'note' } }),
 };
 
 // The elements for one palette click: the bare shape; a label is added on request.
-export function createShapeElements(shape: BuilderShape, id: string, at: Point, viewWidth: number = DEFAULT_VIEW_WIDTH): VisualElementSpec[] {
+export function createShapeElements(shape: BuilderShape, id: string, at: Point, viewWidth: number = DEFAULT_VIEW_WIDTH): DraftElement[] {
   // A pack object draws itself from its svg (createPackElements); it has no preset geometry.
   if (shape === 'pack') return [];
   const w = Math.round(SIZE_FRACTION[shape].w * viewWidth);

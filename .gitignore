@@ -6,6 +6,7 @@ node_modules/
 dist/
 dist-ssr/
 build/
+!build/
 coverage/
 data_to_read(algo)/
 data/postgres/
@@ -53,6 +54,7 @@ prisma/*.db
 prisma/*.db-journal
 prisma/*.db-wal
 prisma/*.db-shm
+*.db.studyts-lock/
 /studyts.db
 .claude/mcp.json
 .superpowers/
@@ -85,3 +87,28 @@ todo/
 
 # Desktop installer output
 release/
+
+# Exam Studio data (local, per user)
+exams/banks/
+exams/generated/
+exams/sources/
+exams/trash/
+exams/replaced/
+exams/drafts/
+exams/settings/
+
+# Runtime shared visual specs
+data/_shared/
+
+# Local database backups
+prisma/*.db.bak*
+
+# Pictures a student attached to questions: local study data, like the exam banks.
+data/assets/*/exam-studio/
+
+# Machine-specific MCP launch paths; the server creates it on first run (see data/mcp-servers.example.json).
+data/mcp-servers.json
+
+# Music and recordings added to Studio lessons: local user files.
+data/_studio-audio/
+.restore/

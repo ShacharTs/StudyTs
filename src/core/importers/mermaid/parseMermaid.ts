@@ -18,6 +18,13 @@ import {
 
 const RELATIONSHIP_PATTERN = /^(\S+)\s+[|o}{.]+--[|o}{.]+\s+(\S+)\s*:\s*(.+)$/;
 
+// An attribute line goes in the entity's middle compartment, one per line.
+function addAttribute(node: ParsedNode, entity: string, line: string): void {
+  const compartments = node.compartmentLabels ?? [entity, '', ''];
+  compartments[1] = compartments[1] ? `${compartments[1]}\n${line}` : line;
+  node.compartmentLabels = compartments;
+}
+
 export function parseErDiagram(source: string): ParseResult {
   if (!source || !source.trim()) return { error: 'Empty Mermaid source' };
 
@@ -52,10 +59,7 @@ export function parseErDiagram(source: string): ParseResult {
       continue;
     }
     if (currentEntity) {
-      const node = ensureNode(currentEntity);
-      const compartments = node.compartmentLabels ?? [currentEntity, '', ''];
-      compartments[1] = compartments[1] ? `${compartments[1]}\n${line}` : line;
-      node.compartmentLabels = compartments;
+      addAttribute(ensureNode(currentEntity), currentEntity, line);
       continue;
     }
     const relMatch = line.match(RELATIONSHIP_PATTERN);

@@ -6,7 +6,7 @@ type Props = Record<string, unknown>;
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-/** The words on an object, whatever its type keeps them in. */
+// The words on an object, whatever its type keeps them in.
 function contentOf(type: string, props: Props): string {
   if (type === 'table' && Array.isArray(props.cells)) return (props.cells as unknown[][]).map((row) => row.join(' | ')).join(' / ');
   return text(props.text) || text(props.latex) || text(props.label) || text(props.className);

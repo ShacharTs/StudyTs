@@ -2,7 +2,7 @@ import { DEFAULT_LANGUAGE, FALLBACK_LANGUAGE } from '../core/shared/languageDefa
 
 export type Language = string;
 
-export { DEFAULT_LANGUAGE, FALLBACK_LANGUAGE };
+export { DEFAULT_LANGUAGE };
 
 export interface LocalizedText {
   he?: string;
@@ -116,21 +116,22 @@ export function val(input?: unknown, targetLang: Language = DEFAULT_LANGUAGE): s
   const obj = input as Record<string, unknown>;
   try {
     if (typeof obj.key === 'string') return fillParams(keyResolver(obj.key, targetLang) ?? obj.key, obj.params);
-    const cachedMap = valCache.get(obj);
-    const cachedVal = cachedMap?.get(targetLang);
-    if (cachedVal !== undefined) return cachedVal;
-
-    const resolved = pickText(obj, targetLang);
-    if (cachedMap) cachedMap.set(targetLang, resolved);
-    else valCache.set(obj, new Map([[targetLang, resolved]]));
-    return resolved;
+    return cachedPick(obj, targetLang);
   } catch {
     return '';
   }
 }
 
-export const resolveLocalized = val;
-export const resolveLocalizedText = val;
+// The text for one language, remembered per object so the same value is not picked again on every render.
+function cachedPick(obj: Record<string, unknown>, targetLang: Language): string {
+  const cachedMap = valCache.get(obj);
+  const cachedVal = cachedMap?.get(targetLang);
+  if (cachedVal !== undefined) return cachedVal;
+  const resolved = pickText(obj, targetLang);
+  if (cachedMap) cachedMap.set(targetLang, resolved);
+  else valCache.set(obj, new Map([[targetLang, resolved]]));
+  return resolved;
+}
 
 export function normalizeUserText(input: unknown, preferredLang: string = DEFAULT_LANGUAGE): string {
   if (typeof input === 'string') return input;
@@ -151,8 +152,6 @@ export function getOppositeLanguage(lang: Language): Language {
   return list[nextIdx];
 }
 
-export const switchLanguage = getOppositeLanguage;
-
 // Fallback for codes not in the catalog yet (e.g. a locale pack still loading).
 const RTL_LANGUAGE_CODES = new Set(['he', 'ar', 'fa', 'ur', 'yi', 'ps', 'arc', 'dv']);
 
@@ -169,24 +168,16 @@ export function getLanguageDirection(lang: Language): 'rtl' | 'ltr' {
 const RTL_CHAR_RE = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/g;
 const LATIN_CHAR_RE = /[A-Za-z]/g;
 
+const countMatches = (text: string, pattern: RegExp): number => text.match(pattern)?.length ?? 0;
+
 /**
  * Detects text direction from typed content based on majority script characters.
- * Resistant to strings opening with Latin acronyms or math formulas (e.g. "O(n log n) אלגוריתם...").
+ * Resistant to strings opening with Latin acronyms or math formulas.
  */
 export function detectDirectionFromText(text: string): 'rtl' | 'ltr' {
   if (!text) return 'ltr';
-  const rtlCount = text.match(RTL_CHAR_RE)?.length ?? 0;
-  const latinCount = text.match(LATIN_CHAR_RE)?.length ?? 0;
+  const rtlCount = countMatches(text, RTL_CHAR_RE);
+  const latinCount = countMatches(text, LATIN_CHAR_RE);
   if (rtlCount === 0 && latinCount === 0) return 'ltr';
   return rtlCount >= latinCount ? 'rtl' : 'ltr';
-}
-
-export function getLanguageLabel(lang: Language): string {
-  const meta = languageCatalog.find((l) => l.id === lang);
-  return meta ? meta.label : lang.toUpperCase();
-}
-
-export function getLanguageFlag(lang: Language): string {
-  const meta = languageCatalog.find((l) => l.id === lang);
-  return meta?.flag ?? '🌐';
 }

@@ -1,16 +1,37 @@
-div.panel {
-  position: absolute;
-  top: 24px;
-  inset-inline-start: 24px;
-  width: min(560px, calc(100vw - 48px));
-  max-height: 75vh;
-  overflow-y: auto;
+div.scrim {
+  position: fixed;
+  inset: 0;
   z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+div.panel {
+  width: min(560px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  outline: none;
   padding: 24px;
   border: 1px solid var(--color-hairline);
   border-radius: var(--radius-lg);
   background: var(--color-surface-1);
   box-shadow: none;
+  animation: entity-editor-in 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Opens with a short fade and grow (closing is instant). */
+@keyframes entity-editor-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  div.panel {
+    animation: none;
+  }
 }
 
 div.header {
@@ -26,7 +47,6 @@ span.heading {
   letter-spacing: -0.4px;
   color: var(--color-ink);
   font-size: var(--fs-lg);
-  text-transform: capitalize;
 }
 
 div.fields {
@@ -44,14 +64,9 @@ p.hint {
 
 div.footer {
   display: flex;
+  justify-content: flex-end;
   gap: 8px;
   margin-top: 18px;
-}
-
-div.colorRow {
-  display: flex;
-  gap: 8px;
-  align-items: center;
 }
 
 div.errorBanner {
@@ -64,4 +79,24 @@ div.errorBanner {
   margin-bottom: 14px;
   line-height: var(--lh-body);
   white-space: pre-wrap;
+}
+
+/* TopicFilePicker (merged from TopicFilePicker.module.css) */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.name {
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error {
+  margin: 0;
+  color: var(--accent-danger);
+  font-size: var(--fs-sm);
 }

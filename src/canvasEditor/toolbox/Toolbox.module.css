@@ -205,8 +205,8 @@
 .star,
 .starPinned {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
   display: grid;
   place-items: center;
   width: 22px;

@@ -1,13 +1,16 @@
 import { createRequire } from 'module';
 import path from 'path';
 import { PACKAGE_ROOT } from '../runtime/appPaths.js';
+import { scopedLog } from '../utils/log.js';
+
+const updateLog = scopedLog('update');
 
 const require = createRequire(import.meta.url);
 const { checkForUpdate, readCurrentVersion } = require(path.join(PACKAGE_ROOT, 'scripts', 'update', 'checkForUpdate.cjs'));
 const { readUpdateConfig } = require(path.join(PACKAGE_ROOT, 'scripts', 'update', 'updateConfig.cjs'));
 const { readUpdateState, writeUpdateState } = require(path.join(PACKAGE_ROOT, 'scripts', 'update', 'launchCheck.cjs'));
 
-export interface UpdateLatestInfo {
+interface UpdateLatestInfo {
   version: string;
   tag: string;
   pageUrl: string;
@@ -47,8 +50,8 @@ export async function checkStatus(force = false): Promise<UpdateStatusResult> {
     if (fs.existsSync(resultPath)) {
       lastResult = JSON.parse(fs.readFileSync(resultPath, 'utf8'));
     }
-  } catch {
-    // ignore
+  } catch (err) {
+    updateLog.warn('The last update result could not be read; it is not shown', { file: resultPath }, err);
   }
 
   return {
@@ -70,13 +73,6 @@ export async function checkStatus(force = false): Promise<UpdateStatusResult> {
   };
 }
 
-export function readState(): { pendingVersion?: string; skippedVersion?: string } {
-  const root = PACKAGE_ROOT;
-  const config = readUpdateConfig(process.env);
-  const stateDir = path.join(root, config.stateDirName || '.update');
-  return readUpdateState(stateDir);
-}
-
 export function writeState(partial: { pendingVersion?: string; skippedVersion?: string }): void {
   const root = PACKAGE_ROOT;
   const config = readUpdateConfig(process.env);
@@ -94,7 +90,7 @@ export function clearLastResult(): void {
     if (fs.existsSync(resultPath)) {
       fs.rmSync(resultPath, { force: true });
     }
-  } catch {
-    // ignore
+  } catch (err) {
+    updateLog.warn('The last update result could not be removed', { file: resultPath }, err);
   }
 }

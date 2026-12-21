@@ -6,71 +6,56 @@ import { ImportPlan, PlannedCourse } from './importPlanner.js';
 import { TRANSFER_LIMITS } from './transferLimits.js';
 import { ArchiveError } from './archiveManifest.js';
 import { invalidateRegistryCache } from '../utils/registryCache.js';
+import { writeStudioAudio } from '../utils/clipAudioStore.js';
+import { restoreExamBanks } from './examBankTransfer.js';
 
 export interface ImportResult {
   imported: string[];
   skipped: string[];
+  // Question banks added or replaced, and banks that could not be restored.
+  questionSets: number;
+  problems: string[];
 }
 
 function stringify(obj: unknown): string {
   return JSON.stringify(obj, null, 2);
 }
 
-function buildCatalogData(
-  weeks: PlannedCourse['course']['weeks'],
-  topics: PlannedCourse['course']['topics'],
-) {
-  const catalogObj: Record<
-    string,
-    {
-      title: string;
-      lectures: { id: string; title: string; description?: string }[];
-      practice: { id: string; title: string; description?: string }[];
-    }
-  > = {};
+type PlannedTopic = PlannedCourse['course']['topics'][number];
 
+// One catalog.json entry, in the shape the data/ scanner reads back (the files list marks a file lesson).
+function catalogEntry(topic: PlannedTopic) {
+  return {
+    id: topic.topicId,
+    title: topic.title ?? topic.topicId,
+    description: topic.description,
+    ...(topic.attachments ? { attachments: topic.attachments } : {}),
+  };
+}
+
+const bySection = (topics: PlannedTopic[], section: string) =>
+  topics
+    .filter((t) => (t.section || 'lectures') === section)
+    .sort((a, b) => (a.position ?? 0) - (b.position ?? 0))
+    .map(catalogEntry);
+
+function buildCatalogData(weeks: PlannedCourse['course']['weeks'], topics: PlannedTopic[]) {
+  const catalogObj: Record<string, unknown> = {};
   for (const week of weeks) {
     const weekTopics = topics.filter((t) => t.weekKey === week.weekKey);
-    catalogObj[week.weekKey] = {
-      title: week.title,
-      lectures: weekTopics
-        .filter((t) => !t.section || t.section === 'lectures' || t.section === 'topics')
-        .map((t) => ({
-          id: t.topicId,
-          title: t.title ?? t.topicId,
-          description: t.description,
-        })),
-      practice: weekTopics
-        .filter((t) => t.section === 'practice')
-        .map((t) => ({
-          id: t.topicId,
-          title: t.title ?? t.topicId,
-          description: t.description,
-        })),
-    };
+    catalogObj[week.weekKey] = { title: week.title, lectures: bySection(weekTopics, 'lectures'), practice: bySection(weekTopics, 'practice') };
   }
   return catalogObj;
 }
 
-function stageSingleTopic(courseDir: string, topic: PlannedCourse['course']['topics'][number]): void {
-  const topicDir = path.join(courseDir, topic.weekKey, topic.topicId);
+// The same folder layout the app itself writes (data/<course>/<week>/<section>/<topic>/), so the data/ watcher that
+// sees the new folder reads back exactly what the import put in the database.
+function stageSingleTopic(courseDir: string, topic: PlannedTopic): void {
+  const topicDir = path.join(courseDir, topic.weekKey, topic.section || 'lectures', topic.topicId);
   fs.mkdirSync(topicDir, { recursive: true });
-
-  const topicMeta = {
-    title: topic.title ?? topic.topicId,
-    description: topic.description ?? '',
-    position: topic.position ?? 0,
-  };
-  fs.writeFileSync(path.join(topicDir, 'topic.json'), stringify(topicMeta), 'utf8');
-
-  if (topic.scene !== null && topic.scene !== undefined) {
-    fs.writeFileSync(path.join(topicDir, 'scene.json'), stringify(topic.scene), 'utf8');
-  }
-  if (topic.model !== null && topic.model !== undefined) {
-    fs.writeFileSync(path.join(topicDir, 'model.json'), stringify(topic.model), 'utf8');
-  }
-  if (topic.content !== null && topic.content !== undefined) {
-    fs.writeFileSync(path.join(topicDir, 'content.json'), stringify(topic.content), 'utf8');
+  for (const part of ['scene', 'model', 'content'] as const) {
+    const value = topic[part];
+    if (value !== null && value !== undefined) fs.writeFileSync(path.join(topicDir, `${part}.json`), stringify(value), 'utf8');
   }
 }
 
@@ -100,29 +85,25 @@ function stageCourseFiles(stagingDir: string, course: PlannedCourse['course'], t
 
   const catalogObj = buildCatalogData(course.weeks, course.topics);
   fs.writeFileSync(path.join(courseDir, 'catalog.json'), stringify(catalogObj), 'utf8');
-  fs.writeFileSync(path.join(courseDir, 'weeks.json'), stringify(course.weeks), 'utf8');
 
   stageTopicFiles(courseDir, course.topics);
   stageAssets(courseDir, course.assets);
 }
 
-async function cleanOldTopicDocs(tx: Prisma.TransactionClient, targetId: string): Promise<void> {
-  const oldCourse = await tx.course.findUnique({
-    where: { id: targetId },
-    include: { weeks: { include: { topics: true } } },
-  });
-  const oldTopicIds = oldCourse?.weeks.flatMap((w) => w.topics.map((t) => t.topicId)) || [];
+const jsonOrNull = (value: unknown) => (value ? (value as Prisma.InputJsonValue) : Prisma.JsonNull);
 
-  await tx.course.delete({ where: { id: targetId } });
-
-  if (oldTopicIds.length > 0 && 'canvasStoreDoc' in tx) {
-    const docTx = tx as unknown as {
-      canvasStoreDoc: { deleteMany: (args: unknown) => Promise<unknown> };
-    };
-    await docTx.canvasStoreDoc.deleteMany({
-      where: { key: { in: oldTopicIds } },
-    });
-  }
+function topicRow(topic: PlannedTopic, idx: number) {
+  return {
+    section: topic.section || 'lectures',
+    topicId: topic.topicId,
+    position: typeof topic.position === 'number' ? topic.position : idx,
+    title: topic.title ?? topic.topicId,
+    description: topic.description ?? '',
+    scene: jsonOrNull(topic.scene),
+    model: jsonOrNull(topic.model),
+    content: jsonOrNull(topic.content),
+    attachments: jsonOrNull(topic.attachments),
+  };
 }
 
 function mapWeeksData(course: PlannedCourse['course']) {
@@ -130,18 +111,9 @@ function mapWeeksData(course: PlannedCourse['course']) {
     const weekTopics = course.topics.filter((t) => t.weekKey === week.weekKey);
     return {
       weekKey: week.weekKey,
-      title: week.title,
+      title: week.title as Prisma.InputJsonValue,
       topics: {
-        create: weekTopics.map((topic, idx) => ({
-          section: topic.section || 'topics',
-          topicId: topic.topicId,
-          position: typeof topic.position === 'number' ? topic.position : idx,
-          title: topic.title ?? topic.topicId,
-          description: topic.description ?? '',
-          scene: topic.scene ? (topic.scene as Prisma.InputJsonValue) : Prisma.JsonNull,
-          model: topic.model ? (topic.model as Prisma.InputJsonValue) : Prisma.JsonNull,
-          content: topic.content ? (topic.content as Prisma.InputJsonValue) : Prisma.JsonNull,
-        })),
+        create: weekTopics.map(topicRow),
       },
     };
   });
@@ -154,25 +126,25 @@ async function writeCourseToDatabase(
   action: PlannedCourse['action'],
 ): Promise<void> {
   if (action === 'replace') {
-    await cleanOldTopicDocs(tx, targetId);
+    await tx.course.delete({ where: { id: targetId } });
   }
 
-  await tx.course.create({
-    data: {
-      id: targetId,
-      code: String(course.meta.code ?? ''),
-      title: String(course.meta.title ?? targetId),
-      subtitle: String(course.meta.subtitle ?? ''),
-      description: String(course.meta.description ?? ''),
-      icon: String(course.meta.icon ?? 'BookOpen'),
-      color: String(course.meta.color ?? 'var(--surface-1)'),
-      accent: String(course.meta.accent ?? 'var(--text-1)'),
-      badge: String(course.meta.badge ?? ''),
-      weeks: {
-        create: mapWeeksData(course),
-      },
-    },
-  });
+  await tx.course.create({ data: { ...courseColumns(course, targetId), weeks: { create: mapWeeksData(course) } } });
+}
+
+function courseColumns(course: PlannedCourse['course'], targetId: string) {
+  const meta = course.meta;
+  return {
+    id: targetId,
+    code: String(meta.code ?? ''),
+    title: String(meta.title ?? targetId),
+    subtitle: String(meta.subtitle ?? ''),
+    description: String(meta.description ?? ''),
+    icon: String(meta.icon ?? 'BookOpen'),
+    color: String(meta.color ?? 'var(--surface-1)'),
+    accent: String(meta.accent ?? 'var(--text-1)'),
+    badge: String(meta.badge ?? ''),
+  };
 }
 
 export async function applyImportPlan(
@@ -217,8 +189,10 @@ export async function applyImportPlan(
       imported.push(planned.targetId);
     }
 
+    for (const planned of activeCourses) writeStudioAudio(planned.course.audio ?? []);
+    const exams = await restoreExamBanks(activeCourses);
     await invalidateRegistryCache();
-    return { imported, skipped };
+    return { imported, skipped, ...exams };
   } catch (error) {
     if (error instanceof ArchiveError) throw error;
     throw error;

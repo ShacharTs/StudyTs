@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { STORAGE_KEYS } from '@core/shared/storageKeys';
+import { readJsonPref, writeJsonPref } from '@core/shared/prefs';
 
 export const PALETTE_KEY = STORAGE_KEYS.canvasPalette;
 
@@ -21,25 +22,18 @@ function isCounts(v: unknown): v is Record<string, number> {
   );
 }
 
-/** Reads the stored palette; anything malformed (or blocked storage) yields an empty palette. */
+// Reads the stored palette; anything malformed (or blocked storage) yields an empty palette.
 function readPalette(): Persisted {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(PALETTE_KEY) ?? 'null');
-    if (typeof raw !== 'object' || raw === null) return { favorites: [], counts: {} };
-    const { favorites, counts } = raw as Partial<Persisted>;
-    const okFavorites = Array.isArray(favorites) && favorites.every((f) => typeof f === 'string');
-    return { favorites: okFavorites ? favorites : [], counts: isCounts(counts) ? counts : {} };
-  } catch {
-    return { favorites: [], counts: {} };
-  }
+  const raw = readJsonPref<unknown>(PALETTE_KEY, null);
+  if (typeof raw !== 'object' || raw === null) return { favorites: [], counts: {} };
+  const { favorites, counts } = raw as Partial<Persisted>;
+  const okFavorites = Array.isArray(favorites) && favorites.every((f) => typeof f === 'string');
+  return { favorites: okFavorites ? favorites : [], counts: isCounts(counts) ? counts : {} };
 }
 
+// Storage can be blocked or full; the palette keeps working for this session.
 function write(state: Persisted): void {
-  try {
-    localStorage.setItem(PALETTE_KEY, JSON.stringify({ favorites: state.favorites, counts: state.counts }));
-  } catch {
-    // Storage can be blocked or full; the palette keeps working for this session.
-  }
+  writeJsonPref(PALETTE_KEY, { favorites: state.favorites, counts: state.counts });
 }
 
 export function createPaletteStore() {

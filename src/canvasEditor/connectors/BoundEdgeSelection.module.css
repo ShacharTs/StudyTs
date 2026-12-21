@@ -38,3 +38,31 @@
   border: 2px solid var(--color-warning);
   cursor: move;
 }
+
+/* DraftEdgeOverlay (merged from DraftEdgeOverlay.module.css) */
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: var(--z-overlay);
+}
+
+/* PortDots (merged from PortDots.module.css) */
+.portSvg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.ring {
+  pointer-events: none;
+}
+
+.hit {
+  pointer-events: auto;
+  cursor: crosshair;
+}

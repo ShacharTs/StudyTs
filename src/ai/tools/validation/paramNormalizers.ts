@@ -27,9 +27,7 @@ export interface ToolParamValidationResult {
   errors?: string[];
 }
 
-/**
- * Normalizes any string, number, or object into a localized object that always carries `en`.
- */
+// Normalizes any string, number, or object into a localized object that always carries `en`.
 const nonEmptyText = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 
 // App-authored defaults are stored as a key so every language can render them later.
@@ -39,19 +37,34 @@ export type LocalizedKeyRef = { key: string; params?: Record<string, string> };
 const defaultFor = (fallback: LocalizedObject | LocalizedKeyRef): LocalizedObject | LocalizedKeyRef =>
   'key' in fallback ? fallback : { en: fallback.en };
 
-export function normalizeLocalized(value: unknown, fallback: LocalizedObject | LocalizedKeyRef): LocalizedObject | LocalizedKeyRef {
-  if (!value) return fallback;
-  if (typeof value === 'string') return nonEmptyText(value) ? { en: value.trim() } : defaultFor(fallback);
-  if (typeof value !== 'object' || Array.isArray(value)) return fallback;
+// The non-blank texts of a language map, trimmed.
+function cleanTexts(value: object): Record<string, string> {
   const texts: Record<string, string> = {};
   for (const [language, text] of Object.entries(value)) {
     const clean = nonEmptyText(text);
     if (clean !== undefined) texts[language] = clean;
   }
+  return texts;
+}
+
+export function normalizeLocalized(value: unknown, fallback: LocalizedObject | LocalizedKeyRef): LocalizedObject | LocalizedKeyRef {
+  if (!value) return fallback;
+  if (typeof value === 'string') return nonEmptyText(value) ? { en: value.trim() } : defaultFor(fallback);
+  if (typeof value !== 'object' || Array.isArray(value)) return fallback;
+  const texts = cleanTexts(value);
   // `en` falls back to whichever language was given before using the default.
   const en = texts[FALLBACK_LANGUAGE] ?? Object.values(texts)[0];
   return en === undefined ? defaultFor(fallback) : { ...texts, en };
 }
+
+const slugify = (value: string): string =>
+  value
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^a-z0-9-]/g, '')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
 
 /**
  * Normalizes a slug to lowercase letters, digits, and hyphens matching ^[a-z0-9][a-z0-9_-]*$
@@ -60,13 +73,7 @@ export function normalizeSlug(value: unknown, fallback: string): string {
   if (typeof value !== 'string' || !value.trim()) {
     return fallback;
   }
-  let slug = value
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_]+/g, '-')
-    .replace(/[^a-z0-9-]/g, '')
-    .replace(/-+/g, '-')
-    .replace(/^-+|-+$/g, '');
+  let slug = slugify(value);
 
   if (!slug) return fallback;
   if (!/^[a-z0-9]/.test(slug)) {
@@ -85,18 +92,10 @@ export function resolveCourseId(courseId: unknown, registry?: Record<string, unk
   const lower = trimmed.toLowerCase();
 
   if (registry && typeof registry === 'object') {
-    for (const regKey of Object.keys(registry)) {
-      if (regKey.toLowerCase() === lower) {
-        return regKey;
-      }
-    }
-
-    const cleanLower = lower.replace(/[-_]/g, '');
-    for (const regKey of Object.keys(registry)) {
-      if (regKey.toLowerCase().replace(/[-_]/g, '') === cleanLower) {
-        return regKey;
-      }
-    }
+    const keys = Object.keys(registry);
+    const bare = (text: string): string => text.toLowerCase().replace(/[-_]/g, '');
+    const found = keys.find((regKey) => regKey.toLowerCase() === lower) ?? keys.find((regKey) => bare(regKey) === bare(lower));
+    if (found) return found;
   }
 
   return normalizeSlug(trimmed, 'course-1');
@@ -126,30 +125,26 @@ export function resolveWeekKey(
   if (matchCase) return matchCase;
 
   // Number extraction match (e.g. week 1 -> week01, week-1)
-  const numMatch = normalizedSlug.match(/\d+/);
-  if (numMatch) {
-    const num = parseInt(numMatch[0], 10);
-    const candidate = availableWeeks.find((w) => {
-      const wNum = w.match(/\d+/);
-      return wNum && parseInt(wNum[0], 10) === num;
-    });
-    if (candidate) return candidate;
-  }
-
-  return normalizedSlug;
+  return weekWithSameNumber(availableWeeks, normalizedSlug) ?? normalizedSlug;
 }
 
-/**
- * Normalizes color to valid hex or rgba format with safe fallback.
- */
+const numberIn = (text: string): number | null => {
+  const match = text.match(/\d+/);
+  return match ? parseInt(match[0], 10) : null;
+};
+
+function weekWithSameNumber(weeks: string[], slug: string): string | undefined {
+  const num = numberIn(slug);
+  return num === null ? undefined : weeks.find((w) => numberIn(w) === num);
+}
+
+// Normalizes color to valid hex or rgba format with safe fallback.
 export function normalizeColor(value: unknown, fallback: string = '#06b6d4'): string {
   if (typeof value !== 'string' || !value.trim()) return fallback;
   const trimmed = value.trim();
   if (HEX_COLOR_REGEX.test(trimmed)) return trimmed;
-  // If user provided 6-digit hex without #
-  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) return `#${trimmed}`;
-  if (/^[0-9a-fA-F]{3}$/.test(trimmed)) return `#${trimmed}`;
-  return fallback;
+  // A 3- or 6-digit hex given without the #.
+  return /^(?:[0-9a-fA-F]{3}){1,2}$/.test(trimmed) ? `#${trimmed}` : fallback;
 }
 
 const ALLOWED_ICONS = new Set([
@@ -170,24 +165,20 @@ const ALLOWED_ICONS = new Set([
   'GraduationCap',
 ]);
 
-/**
- * Normalizes Lucide icon name to PascalCase and ensures it is in the supported icons list.
- */
+// Converts kebab-case or lowercase to PascalCase; PascalCase input is kept as is.
+function toPascalCase(text: string): string {
+  if (/^[A-Z][a-zA-Z0-9]*$/.test(text)) return text;
+  return text
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join('');
+}
+
+// Normalizes Lucide icon name to PascalCase and ensures it is in the supported icons list.
 export function normalizeIcon(value: unknown, fallback: string = 'Cpu'): string {
   const safeFallback = ALLOWED_ICONS.has(fallback) ? fallback : 'Cpu';
   if (typeof value !== 'string' || !value.trim()) return safeFallback;
-  const trimmed = value.trim();
-  let candidate = trimmed;
-  // Convert kebab-case or lowercase to PascalCase if needed
-  if (!/^[A-Z][a-zA-Z0-9]*$/.test(trimmed)) {
-    candidate = trimmed
-      .split(/[-_\s]+/)
-      .filter(Boolean)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-      .join('');
-  }
-  if (ALLOWED_ICONS.has(candidate)) {
-    return candidate;
-  }
-  return safeFallback;
+  const candidate = toPascalCase(value.trim());
+  return ALLOWED_ICONS.has(candidate) ? candidate : safeFallback;
 }

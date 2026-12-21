@@ -1,30 +1,149 @@
-.week { display: flex; flex-direction: column; gap: 4px; }
-.weekHeader { display: flex; justify-content: space-between; align-items: center; padding-bottom: 0; }
-/* Section label: mono, uppercase, widely tracked, quiet. Size is the nearest token; the tracking carries the hierarchy. */
-.weekTitle { font-family: var(--font-mono); font-size: var(--fs-micro); line-height: var(--lh-heading); font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; color: var(--color-ink-subtle); margin: 0; }
-/* The accent bar in front of each section title is gone: the label is quiet on its own. */
-.weekTitle::before { content: ''; display: inline-block; width: 0; height: 0.9em; margin-inline-end: 0; border-radius: 3px; background: transparent; vertical-align: -0.08em; }
-.isolate { unicode-bidi: isolate; }
-.actions { display: flex; gap: 6px; }
-.confirmText { font-size: var(--fs-xs); }
-.emptyHint { font-size: var(--fs-sm); color: var(--color-ink-subtle); margin: 10px 0 0; }
-.groupHeader { display: flex; justify-content: flex-end; margin: 10px 0 2px; }
-/* Topics are an ordered sequence, so each line carries its number (the counter lives on the list). */
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 16px; counter-reset: topic; }
-@media (prefers-reduced-motion: no-preference) {
-  .grid > * { animation: entry-fade-up var(--motion-entry) both; }
-  .grid > :nth-child(1) { animation-delay: calc(0 * var(--motion-stagger)); }
-  .grid > :nth-child(2) { animation-delay: calc(1 * var(--motion-stagger)); }
-  .grid > :nth-child(3) { animation-delay: calc(2 * var(--motion-stagger)); }
-  .grid > :nth-child(4) { animation-delay: calc(3 * var(--motion-stagger)); }
-  .grid > :nth-child(5) { animation-delay: calc(4 * var(--motion-stagger)); }
-  .grid > :nth-child(6) { animation-delay: calc(5 * var(--motion-stagger)); }
-  .grid > :nth-child(7) { animation-delay: calc(6 * var(--motion-stagger)); }
-  .grid > :nth-child(8) { animation-delay: calc(7 * var(--motion-stagger)); }
-  .grid > :nth-child(9) { animation-delay: calc(8 * var(--motion-stagger)); }
-  .grid > :nth-child(10) { animation-delay: calc(9 * var(--motion-stagger)); }
-  .grid > :nth-child(11) { animation-delay: calc(10 * var(--motion-stagger)); }
-  .grid > :nth-child(12) { animation-delay: calc(11 * var(--motion-stagger)); }
-  .grid > :nth-child(n + 13) { animation-delay: calc(11 * var(--motion-stagger)); }
+/* Figma: WeekGroupHeader 18:552 over TopicRow 18:519 (Course Hub B). */
+.week {
+  display: flex;
+  flex-direction: column;
 }
-@media (prefers-reduced-motion: reduce) { .grid > * { animation: none; } }
+
+.weekHeader {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+.weekTitle {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+
+.toggle:disabled {
+  cursor: default;
+}
+
+.toggle:focus-visible {
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: 2px;
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-ink-tertiary);
+  transition: rotate var(--motion-color);
+}
+
+.toggle[aria-expanded='true'] .chevron {
+  rotate: 90deg;
+}
+
+[dir='rtl'] .toggle[aria-expanded='false'] .chevron {
+  rotate: 180deg;
+}
+
+
+.title {
+  overflow: hidden;
+  color: var(--color-ink);
+  font: var(--type-heading-section);
+  letter-spacing: -0.2px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+
+.counts {
+  flex: none;
+  color: var(--color-ink-tertiary);
+  font: var(--type-mono-status);
+  font-variant-numeric: tabular-nums;
+}
+
+.actions {
+  composes: endControls from '../designNext/ui/shared.module.css';
+  gap: var(--space-1);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-block: var(--space-1) var(--space-3);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.emptyHint {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-3);
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+/* Edit-mode add row: full-width dashed row, same look as the "Add section" row on the course page. */
+.addLesson {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  border: 1px dashed var(--color-hairline-strong);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-ink-subtle);
+  font: var(--type-label-button);
+  cursor: pointer;
+}
+
+.addLesson:hover {
+  border-color: var(--color-primary);
+  color: var(--color-ink);
+}
+
+.addLesson:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: -2px;
+}
+
+/* Practice reads apart from the lectures under its own micro-caps label. */
+.practiceGroup {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.practiceLabel {
+  composes: eyebrow from '../designNext/ui/shared.module.css';
+  padding: var(--space-2) var(--space-3) 0;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

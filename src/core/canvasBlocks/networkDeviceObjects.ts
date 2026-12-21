@@ -1,5 +1,5 @@
 import { DEVICE_SIZE_PX, deviceShapeId, isNetworkDevice, type NetworkDevice } from './networkDevices';
-import { toMm, type ConvertedSceneObject } from './convertedSceneObject';
+import { toMm, storedProps, type ConvertedSceneObject } from './convertedSceneObject';
 
 type BlockRecord = Record<string, unknown>;
 
@@ -75,10 +75,15 @@ export function convertGraphZone(zone: Record<string, unknown>, blockId: string,
   };
 }
 
-/** A top-level `shape` block: a circle/box/diamond outline, or a network device icon with its label underneath. */
+// The editor shape a stored `shape` id draws: the AI's circle is the editor's ellipse, a device its icon; any other id
+// (rect, rounded, star, a preset…) is the editor's own and kept.
+function editorShapeId(shape: unknown): string {
+  if (isNetworkDevice(shape)) return deviceShapeId(shape);
+  return typeof shape === 'string' && shape && shape !== 'circle' ? shape : 'ellipse';
+}
+
+/** A top-level `shape` block: an AI outline or device (label and size only), or an editor shape with every prop it stored. */
 export function convertShapeBlock(block: BlockRecord, d: BlockDimensions): ConvertedSceneObject {
-  const device = isNetworkDevice(block.shape) ? block.shape : null;
-  const outline = block.shape === 'rect' || block.shape === 'diamond' ? block.shape : 'ellipse';
   return {
     ...d,
     type: 'shape',
@@ -89,13 +94,14 @@ export function convertShapeBlock(block: BlockRecord, d: BlockDimensions): Conve
     anchorId: null,
     groupId: null,
     props: {
-      shape: device ? deviceShapeId(device) : outline,
-      label: String(block.label ?? ''),
-      ...(device ? { labelPlacement: 'below' } : {}),
+      ...(isNetworkDevice(block.shape) ? { labelPlacement: 'below' } : {}),
       fill: 'transparent',
       stroke: 'var(--text-1)',
       strokeWidth: 0.4,
       labelColor: 'var(--text-1)',
+      ...storedProps(block),
+      shape: editorShapeId(block.shape),
+      label: String(block.label ?? ''),
       fontSize: fontSizeOf(block, 11),
     },
   };

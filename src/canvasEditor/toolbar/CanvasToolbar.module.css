@@ -1,0 +1,95 @@
+/* Figma 01.8 CanvasToolbar: 40px, surface-1, hairline under, 6px gaps, 10px side padding. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: var(--next-bar-h, 40px);
+  padding-inline: 10px;
+  border-block-end: 1px solid var(--color-hairline);
+  background: var(--color-surface-1);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.divider {
+  flex: none;
+  width: 1px;
+  height: 18px;
+  background: var(--color-hairline);
+}
+
+.lead {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* Save and the Authoring/Reading switch stay in view; only the tools scroll when the window is narrow. */
+.trailing {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.styleSelect {
+  flex: none;
+  width: 120px;
+}
+
+.familySelect {
+  flex: none;
+  width: 130px;
+}
+
+.sizeSelect {
+  flex: none;
+  width: 60px;
+}
+
+.paletteIcon {
+  width: 15px;
+  height: 15px;
+}
+
+/* Mode=Equation structure dropdowns look like a Select but open a gallery. */
+.structure {
+  composes: select from '../../components/designNext/ui/Select.module.css';
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex: none;
+  width: auto;
+  padding-inline: 10px 8px;
+  white-space: nowrap;
+}
+
+.chevron {
+  width: 16px;
+  height: 16px;
+  color: var(--color-ink-subtle);
+}
+
+.moreStructures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: var(--space-2);
+}
+
+.hiddenInput {
+  display: none;
+}
+
+.error {
+  color: var(--color-danger);
+  font: var(--type-mono-status);
+  white-space: nowrap;
+}

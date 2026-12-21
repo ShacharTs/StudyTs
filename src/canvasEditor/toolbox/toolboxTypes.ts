@@ -4,7 +4,10 @@ export type PaletteChip = 'all' | 'favorites' | 'uml' | 'automata' | 'system' | 
 
 export interface ToolboxItem {
   id: string;
-  label: string;
+  /** Plain label for user-defined shapes. */
+  label?: string;
+  /** Translation key (canvasBlocks catalog) for built-in entries. */
+  labelKey?: string;
   icon: ReactNode;
   onSelect: (pageId: string) => void;
   /** Extra search words (e.g. "storage" for a database). */
@@ -15,6 +18,7 @@ export interface ToolboxItem {
 
 export interface ToolboxCategory {
   id: string;
-  title: string;
+  title?: string;
+  titleKey?: string;
   items: ToolboxItem[];
 }

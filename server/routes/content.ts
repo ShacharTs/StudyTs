@@ -5,12 +5,25 @@
  */
 
 import { Router } from 'express';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient, Topic } from '@prisma/client';
 import { route } from '../utils/routeHandler.js';
 import { cacheService } from '../cache/cacheService.js';
 import { resolveLangFromRequest, localizePayload } from '../utils/i18nHelper.js';
 
 export const contentRouter = Router();
+
+function rawTopicPayload(topic: Topic) {
+  const scene = topic.scene ? { ...(topic.scene as Record<string, unknown>), id: topic.topicId } : null;
+  return {
+    id: topic.topicId,
+    title: topic.title,
+    description: topic.description,
+    scene,
+    model: topic.model ?? null,
+    content: topic.content ?? null,
+    attachments: topic.attachments,
+  };
+}
 
 contentRouter.get('/content/:courseId/:weekKey/:section/:topicId', route(async (req, res) => {
   const { courseId, weekKey, section, topicId } = req.params;
@@ -41,17 +54,7 @@ contentRouter.get('/content/:courseId/:weekKey/:section/:topicId', route(async (
     return void res.status(404).json({ error: 'Topic not found' });
   }
 
-  const scene = topic.scene ? { ...(topic.scene as Record<string, unknown>), id: topic.topicId } : null;
-
-  const rawPayload = {
-    id: topic.topicId,
-    title: topic.title,
-    description: topic.description,
-    scene,
-    model: topic.model ?? null,
-    content: topic.content ?? null,
-    attachments: topic.attachments,
-  };
+  const rawPayload = rawTopicPayload(topic);
 
   await cacheService.set(`content_${courseId}_${weekKey}_${section}_${topicId}_raw`, rawPayload, 120);
 

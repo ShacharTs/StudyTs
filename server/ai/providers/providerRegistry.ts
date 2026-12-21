@@ -1,8 +1,11 @@
-import { PROVIDER_KEYS } from '../constants.js';
+import { PROVIDER_KEYS } from '../../../src/core/shared/aiProviders.js';
 import { AiProviderError, type AiResponse } from '../aiProviderContracts.js';
 import type { DirectProvider } from '../aiProviderAdapter.js';
 import type { AdapterSendRequest, AdapterListRequest, ModelInfo } from '../aiProviderAdapter.js';
-import { createOpenAiCompatibleAdapter } from './adapters/openAiCompatibleAdapter.js';
+import { PROVIDER_ENDPOINTS } from '../../../src/core/shared/aiProviders.js';
+import { API_VERSIONS } from '../apiVersions.js';
+import { sendOpenAICompatibleMessage } from './openAiProvider.js';
+import { listOpenAiStyleModels } from './modelListing.js';
 
 export interface RegistryProviderAdapter {
   readonly id: DirectProvider;
@@ -11,6 +14,19 @@ export interface RegistryProviderAdapter {
   readonly apiVersion?: string;
   send(request: AdapterSendRequest): Promise<AiResponse>;
   listModels(request: AdapterListRequest): Promise<ModelInfo[]>;
+}
+
+// Every provider except Anthropic and Gemini speaks the OpenAI chat API at its own base URL.
+function createOpenAiCompatibleAdapter(id: DirectProvider, displayName: string): RegistryProviderAdapter {
+  const defaultBaseUrl = PROVIDER_ENDPOINTS[id];
+  return {
+    id,
+    displayName,
+    defaultBaseUrl,
+    apiVersion: API_VERSIONS.openAiCompatible.version,
+    send: (r: AdapterSendRequest) => sendOpenAICompatibleMessage(r.baseUrl || defaultBaseUrl, r.apiKey, r.model, r.input, r.tools, r.fetchFn),
+    listModels: (r: AdapterListRequest) => listOpenAiStyleModels(r.baseUrl || defaultBaseUrl, r.apiKey, r.fetchFn, r.signal),
+  };
 }
 
 const ADAPTERS = new Map<DirectProvider, RegistryProviderAdapter>();
@@ -34,8 +50,4 @@ export function getAdapter(id: DirectProvider): RegistryProviderAdapter {
   const adapter = ADAPTERS.get(id);
   if (!adapter) throw new AiProviderError(400, 'Unsupported direct provider: ' + id);
   return adapter;
-}
-
-export function listAdapters(): readonly RegistryProviderAdapter[] {
-  return Array.from(ADAPTERS.values());
 }

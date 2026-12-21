@@ -30,7 +30,7 @@ function needOf(grid: string[][], col: number, fontPx: number): ColumnNeed {
 
 const equal = (cols: number): number[] => Array.from({ length: Math.max(1, cols) }, () => 1 / Math.max(1, cols));
 
-/** Floors every column at 5% and rescales so the fractions sum to 1. */
+// Floors every column at 5% and rescales so the fractions sum to 1.
 function normalise(widths: number[]): number[] {
   const total = widths.reduce((a, b) => a + b, 0);
   if (!(total > 0)) return equal(widths.length);

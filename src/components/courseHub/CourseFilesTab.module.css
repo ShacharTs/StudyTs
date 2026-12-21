@@ -1,0 +1,25 @@
+.files {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.file,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--space-3);
+  row-gap: var(--space-2);
+}
+
+.file {
+  padding-block: var(--space-3);
+  border-block-end: 1px solid var(--color-hairline);
+}
+
+.name {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}

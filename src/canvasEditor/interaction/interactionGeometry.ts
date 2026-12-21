@@ -51,27 +51,16 @@ export function snapObjectToGuides(
     candidateY.push(...edges(o.y, o.h));
   }
 
-  const guides: GuideLine[] = [];
-  let x = box.x;
-  let y = box.y;
+  const xSnap = snapGuideAxis('x', box.x, movingXEdges, candidateX, thresholdMm, gridMm);
+  const ySnap = snapGuideAxis('y', box.y, movingYEdges, candidateY, thresholdMm, gridMm);
+  return { x: xSnap.value, y: ySnap.value, guides: [...xSnap.guides, ...ySnap.guides] };
+}
 
-  const xSnap = trySnapAxis(movingXEdges, candidateX, thresholdMm);
-  if (xSnap) {
-    x = box.x + xSnap.offset;
-    guides.push({ axis: 'x', position: xSnap.matched });
-  } else {
-    x = gridMm === null ? box.x : snapToGrid(box.x, gridMm);
-  }
-
-  const ySnap = trySnapAxis(movingYEdges, candidateY, thresholdMm);
-  if (ySnap) {
-    y = box.y + ySnap.offset;
-    guides.push({ axis: 'y', position: ySnap.matched });
-  } else {
-    y = gridMm === null ? box.y : snapToGrid(box.y, gridMm);
-  }
-
-  return { x, y, guides };
+// One axis: a neighbour or margin edge within the threshold wins, else the grid, else the exact position.
+function snapGuideAxis(axis: 'x' | 'y', start: number, movingEdges: number[], candidates: number[], thresholdMm: number, gridMm: number | null): { value: number; guides: GuideLine[] } {
+  const hit = trySnapAxis(movingEdges, candidates, thresholdMm);
+  if (hit) return { value: start + hit.offset, guides: [{ axis, position: hit.matched }] };
+  return { value: gridMm === null ? start : snapToGrid(start, gridMm), guides: [] };
 }
 
 export type ResizeHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
@@ -102,12 +91,12 @@ function anchorSigns(handle: ResizeHandle): { sx: number; sy: number } {
   return { sx, sy };
 }
 
-/** One axis after a drag: grows by `delta` when the handle is on that axis (towards `plus`), else unchanged. */
+// One axis after a drag: grows by `delta` when the handle is on that axis (towards `plus`), else unchanged.
 function dragAxis(current: number, active: boolean, plus: boolean, delta: number): number {
   return active ? Math.max(MIN_MM, current + (plus ? delta : -delta)) : current;
 }
 
-/** Re-derives the free axis (or the smaller-change axis for corners) so the original aspect ratio holds. */
+// Re-derives the free axis (or the smaller-change axis for corners) so the original aspect ratio holds.
 function lockAspect(box: Rect, w: number, h: number, hasX: boolean, hasY: boolean): { w: number; h: number } {
   const ratio = box.w / box.h;
   if (hasX && hasY) {
@@ -178,13 +167,13 @@ interface AxisSnap {
   guide?: number;
 }
 
-/** Snaps the far edge (e/s handles) of one axis; the box start stays put. */
+// Snaps the far edge (e/s handles) of one axis; the box start stays put.
 function snapFarEdge(start: number, size: number, snap: { pos: number; guide: boolean } | null): AxisSnap {
   if (!snap) return { start, size };
   return { start, size: Math.max(MIN_MM, snap.pos - start), guide: snap.guide ? snap.pos : undefined };
 }
 
-/** Snaps the near edge (w/n handles) of one axis, keeping the far edge fixed; ignored if it would collapse the box. */
+// Snaps the near edge (w/n handles) of one axis, keeping the far edge fixed; ignored if it would collapse the box.
 function snapNearEdge(start: number, size: number, snap: { pos: number; guide: boolean } | null): AxisSnap {
   const far = start + size;
   if (!snap || far - snap.pos < MIN_MM) return { start, size };

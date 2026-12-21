@@ -1,4 +1,3 @@
-// src/core/geometry/geometryPrimitives.ts
 /** The plain geometry shapes shared by the canvas editor, the graph engine and the server. */
 
 /** A position on a plane. */

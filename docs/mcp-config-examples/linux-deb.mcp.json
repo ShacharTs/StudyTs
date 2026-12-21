@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "studyts": {
+      "command": "/opt/StudyTs/studyts",
+      "args": [
+        "/opt/StudyTs/resources/app.asar.unpacked/dist-server/mcp/servers/studyTsServer.mjs"
+      ],
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1",
+        "STUDYTS_HOME": "/home/YOUR_NAME/.local/share/studyts",
+        "DATABASE_URL": "file:/home/YOUR_NAME/.local/share/studyts/studyts.db"
+      }
+    }
+  }
+}

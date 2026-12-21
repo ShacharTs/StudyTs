@@ -1,17 +1,19 @@
+import { isStepSpec } from '@core/validation/visualSpec/visualSpecKind';
 import type { TopicAttachment } from './shared/topicAttachment';
 /**
  * Dynamic module loader for topic content.
- * Fetches from backend API instead of import.meta.glob (fixes P9 — no HMR reload).
+ * Fetches from the backend API instead of import.meta.glob, so content changes need no HMR reload.
  */
 
-import { VizStep, VisualizationState } from './types/visualizationState';
 import { CanvasScene } from './types/canvasScene';
 import type { LocalizedValue } from '../i18n/localizedValue';
 import type { VisualSpec } from './types/visualSpec';
 import { API_PATHS } from './shared/apiPaths';
+import { apiJson } from './apiClient';
+import { isRecord } from './shared/valueHelpers';
+import { stageForScreen, viewBoxOf } from './shared/stageSize';
 
 export type TopicContent =
-  | { type: 'steps'; id: string; title: string | LocalizedValue; steps: VizStep<VisualizationState>[] }
   | { type: 'canvas'; id: string; title: string | LocalizedValue; scene: CanvasScene }
   | { type: 'visual'; id: string; title: string | LocalizedValue; spec: VisualSpec }
   | { type: 'file'; id: string; title: string | LocalizedValue; attachments: TopicAttachment[] };
@@ -36,7 +38,8 @@ export interface WeekCatalogAPI {
 
 export interface CourseDefinitionAPI {
   id: string;
-  code: string;
+  /** Old courses carry a code (CS-305). New ones do not get one; nothing displays it. */
+  code?: string;
   title: string | LocalizedValue;
   subtitle: string | LocalizedValue;
   description: string | LocalizedValue;
@@ -48,6 +51,19 @@ export interface CourseDefinitionAPI {
   catalog: Record<string, WeekCatalogAPI>;
 }
 
+// There is no separate practice list any more: a lesson is a lesson. Courses saved with one keep every topic, now in lectures.
+function foldPracticeIntoLectures(data: Record<string, CourseDefinitionAPI>): Record<string, CourseDefinitionAPI> {
+  for (const course of Object.values(data)) {
+    for (const week of Object.values(course.catalog ?? {})) {
+      if (week.practice?.length) week.lectures = [...week.lectures, ...week.practice];
+      week.practice = [];
+    }
+  }
+  return data;
+}
+
+const CONTENT_TIMEOUT_MS = 30000;
+
 let cachedRegistry: Record<string, CourseDefinitionAPI> | null = null;
 
 /**
@@ -57,21 +73,18 @@ let cachedRegistry: Record<string, CourseDefinitionAPI> | null = null;
 export async function fetchRegistry(): Promise<Record<string, CourseDefinitionAPI>> {
   if (cachedRegistry) return cachedRegistry;
 
-  const res = await fetch(API_PATHS.registry);
-  if (!res.ok) throw new Error(`Failed to fetch registry: ${res.status}`);
-
-  const data: Record<string, CourseDefinitionAPI> = await res.json();
-  cachedRegistry = data;
-  return data;
+  const data = await apiJson<Record<string, CourseDefinitionAPI>>(API_PATHS.registry, undefined, {
+    failure: (res) => `Failed to fetch registry: ${res.status}`,
+  });
+  cachedRegistry = foldPracticeIntoLectures(data);
+  return cachedRegistry;
 }
 
 export function clearRegistryCache(): void {
   cachedRegistry = null;
 }
 
-/**
- * Locate a topic entry across the full registry or within a specific course.
- */
+// Locate a topic entry across the full registry or within a specific course.
 function findTopic(
   registry: Record<string, CourseDefinitionAPI>,
   topicId: string,
@@ -101,21 +114,12 @@ export function findTopicLocation(
   return null;
 }
 
-function readSteps(model: unknown): VizStep<VisualizationState>[] {
-  if (Array.isArray(model)) return model;
-  const steps = (model as { steps?: unknown } | null | undefined)?.steps;
-  return Array.isArray(steps) ? steps : [];
-}
 
 function isVisualSpec(model: unknown): model is VisualSpec {
   return (
-    !!model &&
-    typeof model === 'object' &&
+    isRecord(model) &&
     'viewBox' in model &&
-    'elements' in model &&
-    'steps' in model &&
-    Array.isArray((model as VisualSpec).elements) &&
-    Array.isArray((model as VisualSpec).steps)
+    Array.isArray(model.elements) && (isStepSpec(model) || (Array.isArray(model.motions) && Array.isArray(model.narrations)))
   );
 }
 
@@ -130,9 +134,10 @@ export async function loadTopicContent(
   const foundTopic = findTopic(await fetchRegistry(), topicId, courseId);
   if (!foundTopic) throw new Error(`Topic not found: ${topicId}`);
 
-  const res = await fetch(foundTopic.contentUrl);
-  if (!res.ok) throw new Error(`Failed to load content for ${topicId}: ${res.status}`);
-  const data = await res.json();
+  // A lesson that has not arrived after this long is reported as a failure instead of loading forever.
+  const data = await apiJson<{ id: string; scene?: unknown; attachments?: unknown; model?: unknown }>(foundTopic.contentUrl, { signal: AbortSignal.timeout(CONTENT_TIMEOUT_MS) }, {
+    failure: (res) => `Failed to load content for ${topicId}: ${res.status}`,
+  });
 
   if (data.scene) return { type: 'canvas', id: data.id, title: foundTopic.title, scene: data.scene as CanvasScene };
   if (Array.isArray(data.attachments)) {
@@ -142,5 +147,10 @@ export async function loadTopicContent(
   if (isVisualSpec(model)) {
     return { type: 'visual', id: data.id, title: foundTopic.title, spec: model };
   }
-  return { type: 'steps', id: data.id, title: foundTopic.title, steps: readSteps(model) };
+  // A lesson that was just created has no model yet; it opens as an empty one instead of failing.
+  if (foundTopic.kind === 'stepPlayer' && model == null) {
+    const viewBox = viewBoxOf(stageForScreen(globalThis.screen?.width, globalThis.screen?.height));
+    return { type: 'visual', id: data.id, title: foundTopic.title, spec: { id: topicId, viewBox, elements: [], motions: [], narrations: [] } };
+  }
+  throw new Error(`Topic ${topicId} is not a visual lesson`);
 }

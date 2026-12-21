@@ -58,6 +58,7 @@
 }
 
 .colorSpan {
+  color: var(--span-color);
   pointer-events: auto;
 }
 

@@ -1,0 +1,26 @@
+/**
+ * Tokens for the "next" design. Every rule is scoped to [data-design='next'] (written by ThemeProvider and index.html).
+ * Specificity: designTokens.css light is :root[data-theme='light'] (0,2,0). A bare :root[data-design='next'] block would tie it and,
+ * loading later, would win in light mode. The light override therefore carries both attributes (0,3,0).
+ * Wrapped in @media screen so print keeps the paper palette from variables.css.
+ * Remove the import in src/index.css to drop the whole next look.
+ */
+
+@media screen {
+  :root[data-design='next'] {
+    /* Canvas and step-player stage: the well sits one step darker than any surface so the page sheet reads as an object. */
+    --color-workspace-well: #07080a;
+    --paper-bg: #121316;
+    --paper-border: #34363d;
+
+    /* Density: shell and workbenches use compact controls. */
+    --next-control-h: 28px;
+    --next-bar-h: 40px;
+  }
+
+  :root[data-design='next'][data-theme='light'] {
+    --color-workspace-well: #e4e6e8;
+    --paper-bg: #ffffff;
+    --paper-border: #cfd3d6;
+  }
+}

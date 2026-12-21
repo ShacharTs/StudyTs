@@ -1,4 +1,3 @@
-// src/engine/latex/latexParser.ts
 import { isValidLatex } from './latexDialect';
 
 export interface LatexSegment {
@@ -17,19 +16,7 @@ function findNextOpeningDelimiter(text: string, start: number): DelimiterMatch |
   const bdIdx = text.indexOf('\\[', start);
   const piIdx = text.indexOf('\\(', start);
 
-  // Find single '$' that is not '$$'
-  let siIdx = -1;
-  let p = start;
-  while (p < text.length) {
-    const idx = text.indexOf('$', p);
-    if (idx === -1) break;
-    if (text.startsWith('$$', idx)) {
-      p = idx + 2;
-    } else {
-      siIdx = idx;
-      break;
-    }
-  }
+  const siIdx = findSingleDollar(text, start);
 
   const candidates: DelimiterMatch[] = [];
   if (ddIdx !== -1) candidates.push({ idx: ddIdx, type: 'dollar_display', len: 2 });
@@ -49,7 +36,7 @@ const FIXED_CLOSERS: Record<Exclude<DelimiterMatch['type'], 'dollar_inline'>, st
   paren_inline: '\\)',
 };
 
-/** A single '$' that is not half of a '$$'. */
+// A single '$' that is not half of a '$$'.
 function findSingleDollar(text: string, from: number): number {
   let p = from;
   while (p < text.length) {
@@ -75,7 +62,7 @@ function findMatchingClosingDelimiter(
   return idx !== -1 ? { closeIdx: idx, closeLen: closer.length } : null;
 }
 
-/** Text with no delimiters: a whole-string TeX expression, or prose with inline TeX commands. */
+// Text with no delimiters: a whole-string TeX expression, or prose with inline TeX commands.
 function parseBareTex(text: string): LatexSegment[] {
   if (!text.includes('\\')) return [{ type: 'text', content: text }];
   if (isValidLatex(text)) return [{ type: 'math', content: text }];
@@ -84,6 +71,13 @@ function parseBareTex(text: string): LatexSegment[] {
     .filter((part) => part)
     .map((part): LatexSegment => (part.startsWith(String.fromCharCode(92)) && isValidLatex(part) ? { type: 'math', content: part } : { type: 'text', content: part }));
   return segments.length > 0 ? segments : [{ type: 'text', content: text }];
+}
+
+type ClosingMatch = NonNullable<ReturnType<typeof findMatchingClosingDelimiter>>;
+
+function mathSegment(text: string, open: DelimiterMatch, close: ClosingMatch): LatexSegment {
+  const isDisplay = open.type === 'dollar_display' || open.type === 'bracket_display';
+  return { type: isDisplay ? 'display' : 'math', content: text.slice(open.idx + open.len, close.closeIdx).trim() };
 }
 
 export function parseLatexSegments(text: string): LatexSegment[] {
@@ -95,19 +89,10 @@ export function parseLatexSegments(text: string): LatexSegment[] {
 
   while (currentPos < text.length) {
     const open = findNextOpeningDelimiter(text, currentPos);
-    if (!open) {
-      if (currentPos < text.length) {
-        const remaining = text.slice(currentPos);
-        segments.push({ type: 'text', content: remaining });
-      }
-      break;
-    }
-
-    const close = findMatchingClosingDelimiter(text, open);
-    if (!close) {
-      // Unclosed delimiter: treat rest of string as text
-      const remaining = text.slice(currentPos);
-      segments.push({ type: 'text', content: remaining });
+    // No delimiter left, or an unclosed one: the rest of the string is text.
+    const close = open ? findMatchingClosingDelimiter(text, open) : null;
+    if (!open || !close) {
+      segments.push({ type: 'text', content: text.slice(currentPos) });
       break;
     }
 
@@ -115,15 +100,7 @@ export function parseLatexSegments(text: string): LatexSegment[] {
     if (open.idx > currentPos) {
       segments.push({ type: 'text', content: text.slice(currentPos, open.idx) });
     }
-
-    const isDisplay = open.type === 'dollar_display' || open.type === 'bracket_display';
-    const mathContent = text.slice(open.idx + open.len, close.closeIdx).trim();
-
-    segments.push({
-      type: isDisplay ? 'display' : 'math',
-      content: mathContent,
-    });
-
+    segments.push(mathSegment(text, open, close));
     currentPos = close.closeIdx + close.closeLen;
   }
 

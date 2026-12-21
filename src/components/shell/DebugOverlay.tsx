@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import styles from './DebugOverlay.module.css';
+import styles from './AppMainContent.module.css';
+
 
 interface RenderSample {
   timestamp: string;
@@ -7,7 +8,8 @@ interface RenderSample {
 }
 
 export function DebugOverlay(): React.ReactElement | null {
-  const isDebug = import.meta.env.VITE_DEBUG_MODE === 'true';
+  // Dev builds only: the production build dead-code-strips this via import.meta.env.DEV.
+  const isDebug = import.meta.env.DEV && import.meta.env.VITE_DEBUG_MODE === 'true';
   const [samples, setSamples] = useState<RenderSample[]>([]);
   const [fps, setFps] = useState<number>(60);
 

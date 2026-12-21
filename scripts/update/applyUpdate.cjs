@@ -23,6 +23,7 @@ const {
   restoreCode,
 } = require('./zipStrategy.cjs');
 const { writeFileAtomic } = require('../writeFileAtomic.cjs');
+const { acquireDatabaseLease, databaseFile } = require('../../prisma/databaseLease.cjs');
 
 // Enough of the command's output to show why it failed without flooding the update notice.
 const RUN_OUTPUT_TAIL_CHARS = 600;
@@ -80,6 +81,17 @@ function checkPidFile(root, pidChecker = isPidAlive) {
   }
 }
 
+function withDatabaseOffline(root, work) {
+  // This is the checkout database included by the update journal.
+  const db = databaseFile(`file:${path.join(root, 'prisma', 'studyts.db')}`);
+  const lease = acquireDatabaseLease(db, 'maintenance');
+  try {
+    return work();
+  } finally {
+    lease.release();
+  }
+}
+
 function restoreDatabaseIfChanged(root, backupDir) {
   const dbRel = 'prisma/studyts.db';
   const dbCurrent = path.join(root, dbRel);
@@ -94,30 +106,29 @@ function restoreDatabaseIfChanged(root, backupDir) {
   }
 }
 
-async function applyUpdate({ root, config, latest, strategy = 'auto', deps = {} }) {
-  const run = deps.run || defaultRun;
-  const git = deps.git;
-  const now = deps.now || Date.now();
-  const doDownloadZip = deps.downloadZip || downloadZip;
-  const doExtractZip = deps.extractZip || extractZip;
-  const stateDir = path.join(root, config.stateDirName || '.update');
-
-  const pkgJsonPath = path.join(root, 'package.json');
-  let fromVersion = '1.0.0';
+// Version in package.json, or 1.0.0 when it is missing or unreadable.
+function readFromVersion(root) {
   try {
-    fromVersion = JSON.parse(fs.readFileSync(pkgJsonPath, 'utf8')).version || '1.0.0';
+    return JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version || '1.0.0';
   } catch {
-    // fallback
+    return '1.0.0';
   }
+}
 
+// 'git' only for a clone and when zip was not asked for; everything else updates from the release archive.
+function pickStrategy(root, strategy) {
+  return strategy !== 'zip' && isGitClone(root) ? 'git' : 'zip';
+}
+
+// Paths, versions and the journal entry for one update attempt.
+function planUpdate({ root, config, latest, strategy, now }) {
+  const stateDir = path.join(root, config.stateDirName || '.update');
+  const fromVersion = readFromVersion(root);
   const toVersion = latest?.version || latest?.tag || 'unknown';
-  const effectiveStrategy = strategy === 'zip' ? 'zip' : (isGitClone(root) && strategy !== 'zip' ? 'git' : 'zip');
-
-  let releaseLock = null;
+  const effectiveStrategy = pickStrategy(root, strategy);
   const backupDirName = `${new Date(now).toISOString().replace(/[:.]/g, '')}-${fromVersion}-to-${toVersion}`;
   const backupsRoot = path.join(stateDir, 'backups');
   const backupDir = path.join(backupsRoot, backupDirName);
-
   const journal = {
     id: `upd-${now}`,
     state: 'started',
@@ -126,130 +137,177 @@ async function applyUpdate({ root, config, latest, strategy = 'auto', deps = {} 
     to: toVersion,
     backupDir,
   };
+  return { root, config, latest, stateDir, fromVersion, toVersion, effectiveStrategy, backupsRoot, backupDir, journal };
+}
+
+// Fast-forwards the clone to the release tag and records where it started.
+function applyViaGit(plan, deps) {
+  const { root, config, latest, journal } = plan;
+  const gitResult = updateViaGit({
+    root,
+    config,
+    target: { tag: latest?.tag },
+    git: deps.git,
+    allowLocalOrigin: deps.allowLocalOrigin,
+  });
+  journal.gitHeadBefore = gitResult.headBefore;
+  journal.changedFiles = gitResult.changedFiles;
+}
+
+// Downloads the release archive, unpacks it into staged/ and copies it over the install.
+async function applyViaZip(plan, deps) {
+  const { root, config, latest, stateDir, toVersion, backupDir, journal } = plan;
+  const stagedRoot = path.join(stateDir, 'staged');
+  if (fs.existsSync(stagedRoot)) fs.rmSync(stagedRoot, { recursive: true, force: true });
+  fs.mkdirSync(stagedRoot, { recursive: true });
+
+  if (!latest?.zipUrl) {
+    throw new Error(`Release ${toVersion} has no source archive to download; publish it as a GitHub Release first`);
+  }
+
+  const zipFile = path.join(stateDir, 'download.zip');
+  await (deps.downloadZip || downloadZip)({
+    url: latest.zipUrl,
+    destFile: zipFile,
+    maxBytes: config.maxZipBytes,
+    fetchFn: deps.fetchFn,
+    allowedHosts: config.allowedDownloadHosts,
+  });
+
+  (deps.extractZip || extractZip)(zipFile, stagedRoot);
+  const extractedRoot = findExtractedRoot(stagedRoot);
+
+  // The file lists reach the journal (memory and disk) before any copy, so a failed or interrupted copy rolls back.
+  applyStagedTree({
+    stagedRoot: extractedRoot,
+    root,
+    config,
+    backupDir,
+    onPlan: ({ created, overwritten }) => {
+      journal.createdFiles = created;
+      journal.overwrittenFiles = overwritten;
+      writeJournal(stateDir, journal);
+    },
+  });
+
+  try {
+    fs.rmSync(stagedRoot, { recursive: true, force: true });
+    fs.rmSync(zipFile, { force: true });
+  } catch {
+    // ignore
+  }
+}
+
+// Installs dependencies when the lock file changed, runs setup, then closes the journal.
+function finishUpdate(plan, run, lockHashBefore) {
+  const { root, config, stateDir, backupsRoot, journal } = plan;
+  journal.state = 'applied';
+  writeJournal(stateDir, journal);
+
+  const lockHashAfter = hashFile(path.join(root, 'package-lock.json'));
+  if (lockHashAfter && lockHashAfter !== lockHashBefore) {
+    run('npm', ['install'], root);
+  }
+
+  run('npm', ['run', 'setup'], root);
+
+  journal.state = 'migrated';
+  writeJournal(stateDir, journal);
+
+  journal.state = 'done';
+  writeJournal(stateDir, journal);
+  pruneBackups(backupsRoot, config.keepBackups || 3);
+  clearJournal(stateDir);
+}
+
+// Undoes the code change the journal describes and puts back the database if it changed.
+function restoreFromJournal(root, journal, git) {
+  if (journal.strategy === 'git' && journal.gitHeadBefore) {
+    rollbackGit(root, journal.gitHeadBefore, git);
+  } else if (journal.strategy === 'zip' && journal.backupDir) {
+    restoreCode({
+      root,
+      backupDir: journal.backupDir,
+      created: journal.createdFiles || [],
+      overwritten: journal.overwrittenFiles || [],
+    });
+  }
+  if (journal.backupDir) {
+    withDatabaseOffline(root, () => restoreDatabaseIfChanged(root, journal.backupDir));
+  }
+}
+
+// Best-effort rollback after a failed update; a second failure here is swallowed.
+function rollBackFailedUpdate(plan, git) {
+  try {
+    restoreFromJournal(plan.root, plan.journal, git);
+    plan.journal.state = 'rolled-back';
+    writeJournal(plan.stateDir, plan.journal);
+  } catch {
+    // ignore rollback secondary errors
+  }
+}
+
+// Shared fields of result.json, in the order the file has always used.
+function resultBase(plan) {
+  return { from: plan.fromVersion, to: plan.toVersion, strategy: plan.effectiveStrategy, backupDir: plan.backupDir };
+}
+
+function writeResult(stateDir, result) {
+  writeFileAtomic(path.join(stateDir, 'result.json'), JSON.stringify(result, null, 2));
+}
+
+// Rolls back, records the failure in result.json and frees the lock.
+function failUpdate(plan, err, git, releaseLock) {
+  if (releaseLock) rollBackFailedUpdate(plan, git);
+  const failureResult = {
+    ok: false,
+    ...resultBase(plan),
+    error: err instanceof Error ? err.message : String(err),
+    restartRequired: false,
+  };
+  try {
+    writeResult(plan.stateDir, failureResult);
+  } catch {
+    // ignore
+  }
+  if (releaseLock) releaseLock();
+  return failureResult;
+}
+
+async function applyUpdate({ root, config, latest, strategy = 'auto', deps = {} }) {
+  const run = deps.run || defaultRun;
+  const now = deps.now || Date.now();
+  const plan = planUpdate({ root, config, latest, strategy, now });
+  const { stateDir, backupDir, journal } = plan;
+  let releaseLock = null;
 
   try {
     checkPidFile(root, deps.isPidAlive);
     releaseLock = acquireLock(stateDir, { now, isPidAlive: deps.isPidAlive });
     writeJournal(stateDir, journal);
 
-    backupUserData({ root, backupDir, include: USER_DATA_INCLUDE });
-    verifyBackup(root, backupDir, USER_DATA_INCLUDE);
+    withDatabaseOffline(root, () => {
+      backupUserData({ root, backupDir, include: USER_DATA_INCLUDE });
+      verifyBackup(root, backupDir, USER_DATA_INCLUDE);
+    });
 
     journal.state = 'backed-up';
     const lockHashBefore = hashFile(path.join(root, 'package-lock.json'));
     journal.lockHashBefore = lockHashBefore;
     writeJournal(stateDir, journal);
 
-    if (effectiveStrategy === 'git') {
-      const gitResult = updateViaGit({
-        root,
-        config,
-        target: { tag: latest?.tag },
-        git,
-        allowLocalOrigin: deps.allowLocalOrigin,
-      });
-      journal.gitHeadBefore = gitResult.headBefore;
-      journal.changedFiles = gitResult.changedFiles;
-    } else {
-      const stagedRoot = path.join(stateDir, 'staged');
-      if (fs.existsSync(stagedRoot)) fs.rmSync(stagedRoot, { recursive: true, force: true });
-      fs.mkdirSync(stagedRoot, { recursive: true });
+    if (plan.effectiveStrategy === 'git') applyViaGit(plan, deps);
+    else await applyViaZip(plan, deps);
 
-      if (!latest?.zipUrl) {
-        throw new Error(`Release ${toVersion} has no source archive to download; publish it as a GitHub Release first`);
-      }
+    finishUpdate(plan, run, lockHashBefore);
 
-      const zipFile = path.join(stateDir, 'download.zip');
-      await doDownloadZip({
-        url: latest.zipUrl,
-        destFile: zipFile,
-        maxBytes: config.maxZipBytes,
-        fetchFn: deps.fetchFn,
-      });
-
-      doExtractZip(zipFile, stagedRoot);
-      const extractedRoot = findExtractedRoot(stagedRoot);
-
-      const stagedResult = applyStagedTree({ stagedRoot: extractedRoot, root, config, backupDir });
-      journal.createdFiles = stagedResult.created;
-      journal.overwrittenFiles = stagedResult.overwritten;
-
-      try {
-        fs.rmSync(stagedRoot, { recursive: true, force: true });
-        fs.rmSync(zipFile, { force: true });
-      } catch {
-        // ignore
-      }
-    }
-
-    journal.state = 'applied';
-    writeJournal(stateDir, journal);
-
-    const lockHashAfter = hashFile(path.join(root, 'package-lock.json'));
-    if (lockHashAfter && lockHashAfter !== lockHashBefore) {
-      run('npm', ['install'], root);
-    }
-
-    run('npm', ['run', 'setup'], root);
-
-    journal.state = 'migrated';
-    writeJournal(stateDir, journal);
-
-    journal.state = 'done';
-    writeJournal(stateDir, journal);
-    pruneBackups(backupsRoot, config.keepBackups || 3);
-    clearJournal(stateDir);
-
-    const result = {
-      ok: true,
-      from: fromVersion,
-      to: toVersion,
-      strategy: effectiveStrategy,
-      backupDir,
-      restartRequired: true,
-    };
-
-    writeFileAtomic(path.join(stateDir, 'result.json'), JSON.stringify(result, null, 2));
+    const result = { ok: true, ...resultBase(plan), restartRequired: true };
+    writeResult(stateDir, result);
     releaseLock();
     return result;
   } catch (err) {
-    // Rollback
-    try {
-      if (journal.strategy === 'git' && journal.gitHeadBefore) {
-        rollbackGit(root, journal.gitHeadBefore, git);
-      } else if (journal.strategy === 'zip') {
-        restoreCode({
-          root,
-          backupDir,
-          created: journal.createdFiles || [],
-          overwritten: journal.overwrittenFiles || [],
-        });
-      }
-      restoreDatabaseIfChanged(root, backupDir);
-      journal.state = 'rolled-back';
-      writeJournal(stateDir, journal);
-    } catch {
-      // ignore rollback secondary errors
-    }
-
-    const failureResult = {
-      ok: false,
-      from: fromVersion,
-      to: toVersion,
-      strategy: effectiveStrategy,
-      backupDir,
-      error: err instanceof Error ? err.message : String(err),
-      restartRequired: false,
-    };
-
-    try {
-      writeFileAtomic(path.join(stateDir, 'result.json'), JSON.stringify(failureResult, null, 2));
-    } catch {
-      // ignore
-    }
-
-    if (releaseLock) releaseLock();
-    return failureResult;
+    return failUpdate(plan, err, deps.git, releaseLock);
   }
 }
 
@@ -262,21 +320,7 @@ function recoverInterrupted({ root, config, deps = {} }) {
   }
 
   try {
-    if (journal.strategy === 'git' && journal.gitHeadBefore) {
-      rollbackGit(root, journal.gitHeadBefore, deps.git);
-    } else if (journal.strategy === 'zip' && journal.backupDir) {
-      restoreCode({
-        root,
-        backupDir: journal.backupDir,
-        created: journal.createdFiles || [],
-        overwritten: journal.overwrittenFiles || [],
-      });
-    }
-
-    if (journal.backupDir) {
-      restoreDatabaseIfChanged(root, journal.backupDir);
-    }
-
+    restoreFromJournal(root, journal, deps.git);
     clearJournal(stateDir);
     return {
       recovered: true,

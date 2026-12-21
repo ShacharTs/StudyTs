@@ -1,0 +1,71 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+
+.text {
+  white-space: pre-wrap;
+  text-align: start;
+}
+
+.inlineRoot {
+  display: inline;
+  overflow-wrap: anywhere;
+}
+
+.tag {
+  display: inline-block;
+  margin-inline: 2px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm, 4px);
+  background: var(--color-surface-3);
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+  vertical-align: baseline;
+}
+
+.figure {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.image {
+  display: block;
+  /* The flex column would otherwise stretch a small picture to the full width. */
+  align-self: center;
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--border-card);
+}
+
+.stage {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+
+.caption {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  text-align: center;
+}
+
+.fallback {
+  white-space: pre-wrap;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  background: var(--color-surface-2);
+  border-inline-start: 2px solid var(--border-card);
+  padding: 6px 10px;
+  border-radius: var(--radius-sm, 4px);
+}

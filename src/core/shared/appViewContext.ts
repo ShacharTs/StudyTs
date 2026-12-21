@@ -1,4 +1,4 @@
-// src/core/shared/appViewContext.ts
+// Runtime list kept as the single source for the type below.
 export const APP_VIEW_KINDS = [
   'hub',
   'courseHome',

@@ -1,0 +1,49 @@
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: min(420px, 100%);
+  margin: auto;
+  padding: var(--space-8) var(--space-6);
+  border: 1px dashed var(--color-hairline-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-1);
+  text-align: center;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: var(--space-1);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-3);
+  color: var(--color-ink-muted);
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-ink);
+  font: var(--type-heading-card-title);
+  letter-spacing: -0.2px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-small);
+}
+
+.actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}

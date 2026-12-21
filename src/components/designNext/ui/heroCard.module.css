@@ -1,0 +1,74 @@
+/* Figma ContinueHero layout (12:244), shared by the lobby hero and the Study "Recommended session" card:
+ * big mono counter, a vertical rule, the body, then the actions column. */
+.hero {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  padding: var(--space-5) var(--space-6);
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-1);
+}
+
+.counter {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.counterValue {
+  color: var(--color-ink);
+  font: var(--type-display-counter);
+  letter-spacing: -1.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.counterOf {
+  color: var(--color-ink-tertiary);
+  font: var(--type-mono-meta);
+}
+
+.rule {
+  flex: none;
+  align-self: stretch;
+  width: 1px;
+  background: var(--color-hairline);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+/* The 360px aside beside a page's main column; full width on narrow windows. */
+.side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  width: 360px;
+}
+
+@container (max-width: 720px) {
+  .side {
+    width: 100%;
+  }
+}
+
+/* CourseAside (merged from CourseAside.module.css) */
+/* Same 360px column as the lobby's side cards, full width under 1100px. */
+.aside {
+  composes: side;
+}

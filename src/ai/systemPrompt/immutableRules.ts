@@ -1,4 +1,6 @@
-import { getCustomRules } from '../userConfigStorage';
+import { ATTACHMENT_SOURCE_RULE } from '@core/shared/attachmentReading';
+import { readJsonPref } from '@core/shared/prefs';
+import { STORAGE_KEYS } from '@core/shared/storageKeys';
 import { CANVAS_BLOCK_REGISTRY } from '@core/canvasBlocks/canvasBlockRegistry';
 import { AI_EMITTABLE_KINDS } from '../tools/canvasGenerator/toolSchemas';
 import { buildDataModelGuideText } from './dataModelGuide';
@@ -8,7 +10,7 @@ import { APP_VIEW_PROFILES } from '@core/shared/appViewProfiles';
 const CANVAS_BLOCK_EXAMPLES: Partial<Record<string, string>> = {
   richText: `richText: { "id": "b1", "kind": "richText", "x": 20, "y": 20, "width": 400, "height": 200, "body": "Markdown text with $LaTeX$", "variant": "text" }`,
   box: `box: { "id": "b6", "kind": "box", "x": 20, "y": 20, "width": 500, "height": 300, "childIds": ["b1", "b2"] }`,
-  graph: `graph: { "id": "b2", "kind": "graph", "x": 20, "y": 20, "width": 600, "height": 400, "state": { "nodes": [{ "id": "n1", "label": "Start", "x": 100, "y": 100 }], "edges": [{ "id": "e1", "from": "n1", "to": "n2", "directed": true }] } }`,
+  graph: `graph: { "id": "b2", "kind": "graph", "x": 20, "y": 20, "width": 600, "height": 400, "state": { "nodes": [{ "id": "n1", "label": "Start", "x": 100, "y": 100 }] } }`,
   automata: `automata: { "id": "b3", "kind": "automata", "x": 20, "y": 20, "width": 600, "height": 300, "state": { "tape": ["1", "0", "1", "1", "0"], "headPosition": 0, "currentState": "q0", "status": "running", "stepCount": 0 } }`,
   stepPlayer: `stepPlayer: { "id": "b4", "kind": "stepPlayer", "x": 20, "y": 20, "width": 500, "height": 300, "steps": [{ "state": {...}, "whatChanged": "State updated", "why": "Progressing execution" }] }`,
   youtube: `youtube: { "id": "b5", "kind": "youtube", "x": 20, "y": 20, "width": 400, "height": 225, "videoId": "..." }`,
@@ -146,6 +148,7 @@ Every block consumes a space defined by (x, y, width, height).
     id: 'R08_PDF_EXTRACTION_AND_EXTERNAL_REASONING',
     category: 'capability',
     rule: `DATA INTEGRATION WORKFLOW:
+${ATTACHMENT_SOURCE_RULE}
 1. PDF AS GROUND TRUTH: If a PDF is attached, base the entire structure on its actual content. Do not hallucinate filler text. Extract exact definitions, equations, and diagrams. Organize them logically on the canvas.
 2. DELEGATE HEAVY LIFTING: If complex processing is required and you have access to external MCP servers or NotebookLM tools, use them to run calculations, fetch deep context, or synthesize data.
 3. INGESTION: Wait for the external tool's response, then parse that response into clean, high-density canvas blocks.`,
@@ -184,7 +187,7 @@ Every block consumes a space defined by (x, y, width, height).
 TOOL CALL SHAPES: Always send complete arguments.
 - apply_scene_ops: { "sceneId": "<id>", "ops": [ { "op": "setField", "targetId": "b1", "fields": { "body": "..." } } ] }. 'ops' is REQUIRED and must hold at least one operation; never call it with an empty or missing 'ops'. If you have nothing to change, do not call the tool.
 - create_custom_canvas: { "sceneId", "title", "engineType", "blocks" or "pages" }.
-- read_course_database / show_database_tables: call show_database_tables FIRST and use only the table and column names it returns (snake_case; join topics -> weeks -> courses through their foreign keys). Never guess a column. A failed call is not retried unchanged.`,
+- studyts_read with what=sql: call it with what=tables FIRST and use only the table and column names it returns (snake_case; join topics -> weeks -> courses through their foreign keys). Never guess a column. A failed call is not retried unchanged.`,
   },
   {
     id: 'R14_DATA_MODEL_AND_TOOL_ROUTING',
@@ -237,17 +240,18 @@ export function buildSealedSystemPrompt(context?: SystemPromptContext): string {
     prompt += `\nCURRENT APPLICATION STATE (DO NOT OVERWRITE UNINTENTIONALLY)\n${context.serializedState}\n`;
   }
 
-  if (context?.viewContext) {
-    const profile = APP_VIEW_PROFILES[context.viewContext.kind];
-    if (profile?.guidance) {
-      prompt += `\nCURRENT VIEW GUIDANCE\n${profile.guidance}\n`;
-    }
-  }
+  const guidance = context?.viewContext ? APP_VIEW_PROFILES[context.viewContext.kind]?.guidance : undefined;
+  if (guidance) prompt += `\nCURRENT VIEW GUIDANCE\n${guidance}\n`;
 
-  const customRules = getCustomRules();
+  const customRules = storedCustomRules();
   if (customRules.length > 0) {
     prompt += `\nUSER-DEFINED LOCAL RULES\n${customRules.map((r, i) => `- [U${i + 1}] ${r}`).join('\n')}\n`;
   }
 
   return prompt;
+}
+
+function storedCustomRules(): string[] {
+  const stored = readJsonPref<unknown>(STORAGE_KEYS.aiCustomRules, []);
+  return Array.isArray(stored) ? stored.filter((rule): rule is string => typeof rule === 'string') : [];
 }

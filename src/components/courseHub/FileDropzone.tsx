@@ -1,4 +1,3 @@
-// src/components/courseHub/FileDropzone.tsx
 /** The one button look for choosing files: a dashed drop zone with an upload icon, shared by every file picker. */
 import React from 'react';
 import { Upload } from 'lucide-react';

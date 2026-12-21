@@ -1,64 +1,57 @@
-/* Element-qualified to beat global rules such as .smooth-transition. */
+/* Figma 03 Course Hub (B): PageHeader, TabBar, then the syllabus beside a 360px aside. */
 div.root {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 36px;
   position: relative;
-}
-header.pageHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 16px;
-}
-div.actionError {
-  color: var(--accent-danger);
-  font-size: var(--fs-xs);
-}
-div.cascade {
-  color: var(--accent-danger);
-  font-size: var(--fs-sm);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-div.weeks {
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  gap: var(--space-6);
+  width: 100%;
+  container-type: inline-size;
 }
+
+.split {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+.weeks {
+  composes: textStack from '../designNext/ui/shared.module.css';
+}
+
 .addWeek {
-  background: transparent;
-  font: inherit;
-  font-size: var(--fs-sm);
-  border: 1.5px dashed var(--color-hairline-strong);
-  border-radius: var(--radius-lg);
-  padding: 16px;
-  cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  color: var(--color-ink-subtle);
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-.addWeek:hover { color: var(--color-ink); border-color: var(--color-primary); }
-.addWeek:focus-visible { outline: 2px solid var(--focus-ring-color); outline-offset: -2px; }
-
-header.pageHeader { position: relative; padding-bottom: 20px; }
-/* The accent rule under the page title is gone: the flat title needs no underline flourish. The rule still exists so the animation rules keep their selectors. */
-header.pageHeader::after {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  bottom: 0;
-  height: 0;
-  border-radius: 2px;
+  gap: var(--space-2);
+  min-height: 48px;
+  margin-top: var(--space-3);
+  border: 1px dashed var(--color-hairline-strong);
+  border-radius: var(--radius-md);
   background: transparent;
-  animation: ruleDraw 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) 0.15s both;
+  color: var(--color-ink-subtle);
+  font: var(--type-label-button);
+  cursor: pointer;
+  transition: color var(--motion-color), border-color var(--motion-color);
 }
-[dir='rtl'] header.pageHeader::after { background: transparent; }
-@keyframes ruleDraw { from { width: 0; } to { width: 0; } }
-@media (prefers-reduced-motion: reduce) { header.pageHeader::after { animation: none; width: 0; } }
-.headerActions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+.addWeek:hover {
+  border-color: var(--color-primary);
+  color: var(--color-ink);
+}
+
+.addWeek:focus-visible {
+  outline: 2px solid var(--color-primary-focus);
+  outline-offset: -2px;
+}
+
+@container (max-width: 720px) {
+  .split {
+    flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .addWeek {
+    transition: none;
+  }
+}

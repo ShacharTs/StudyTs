@@ -1,4 +1,4 @@
-import type { ObjectPatch, SceneObject, Page, PagePatch } from '../model/sceneModel';
+import type { DocState, ObjectPatch, SceneObject, Page, PagePatch } from '../model/sceneModel';
 
 export function addPageCommand(page: Page, index: number, objects: SceneObject[] = []): Command {
   return {
@@ -37,6 +37,15 @@ export function patchPageCommand(
   };
 }
 
+// An outside change (AI assistant or MCP tool) as one undo step: undo puts back the document from before it.
+export function replaceDocCommand(before: DocState, after: DocState, label = 'AI edit'): Command {
+  return {
+    label,
+    do: (api) => api.replaceDocRaw(after),
+    undo: (api) => api.replaceDocRaw(before),
+  };
+}
+
 export function compositeCommand(label: string, cmds: Command[], coalesceKey?: string): Command {
   return {
     label,
@@ -60,6 +69,8 @@ export interface CommandApi {
   patchPageRaw(pageId: string, patch: PagePatch): void;
   /** Re-parents an object to another page's object list (at `index`, default the end). Position and size are not touched. */
   movePageObjectRaw(id: string, toPageId: string, index?: number): void;
+  // Swaps in a whole document (an outside change such as an AI edit), keeping the open page when it still exists.
+  replaceDocRaw(doc: DocState): void;
 }
 
 export interface Command {

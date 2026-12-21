@@ -1,5 +1,6 @@
 import type { Rect } from '@core/geometry/geometryPrimitives';
 import { addObject, pageSizeMm, useCanvasStore, type SceneObject } from '@canvasStore';
+import { isEmptyPageBody } from '@core/canvasBlocks/pageBody';
 
 export const MAX_TABLE_ROWS = 30;
 export const MAX_TABLE_COLS = 12;
@@ -48,6 +49,15 @@ function occupiedRects(objectIds: string[], objects: Record<string, SceneObject>
     .map((o) => ({ x: o.x, y: o.y, w: o.w, h: o.h }));
 }
 
+// Page text is not an object, so its area is reserved here. Its height is an estimate (one line per block),
+// which keeps a table from landing on the text; the text can still grow past it.
+function bodyOccupiedRect(page: { margin: number; body?: { content?: unknown[] } }, pageW: number, pageH: number): Rect | null {
+  if (isEmptyPageBody(page.body as never)) return null;
+  const blocks = page.body?.content?.length ?? 1;
+  const h = Math.min(pageH - 2 * page.margin, 8 + blocks * 7);
+  return { x: page.margin, y: page.margin, w: pageW - 2 * page.margin, h };
+}
+
 /** Inserts a rows x cols table on the current page in free space; returns the object, or null if the page is full. */
 export function insertTable(rowsIn: number, colsIn: number): SceneObject | null {
   const rows = clampTableDim(rowsIn, MAX_TABLE_ROWS);
@@ -58,7 +68,10 @@ export function insertTable(rowsIn: number, colsIn: number): SceneObject | null 
 
   const { w: pageW, h: pageH } = pageSizeMm(page.orientation, page.paperSize);
   const size = tableSizeMm(rows, cols, pageW - 2 * page.margin);
-  const spot = findFreeSpot(occupiedRects(page.objects, doc.objects), size, { w: pageW, h: pageH, margin: page.margin });
+  const occupied = occupiedRects(page.objects, doc.objects);
+  const textArea = bodyOccupiedRect(page, pageW, pageH);
+  if (textArea) occupied.push(textArea);
+  const spot = findFreeSpot(occupied, size, { w: pageW, h: pageH, margin: page.margin });
   if (!spot) return null;
 
   const cells = Array.from({ length: rows }, () => Array<string>(cols).fill(''));

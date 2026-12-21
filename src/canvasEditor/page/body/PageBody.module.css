@@ -1,0 +1,116 @@
+/* The body fills the page margins; only its text takes pointer events, so empty paper stays clickable. */
+.body {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  color: var(--color-ink, inherit);
+  font: 400 16px/1.6 var(--font-sans, inherit);
+  overflow: hidden;
+}
+
+/* The placeholder shown while the page text chunk loads; it sits where the text will be. */
+.loading {
+  inset: var(--page-margin);
+}
+
+.body :global(.ProseMirror) {
+  min-height: 100%;
+  outline: none;
+  pointer-events: auto;
+  word-break: break-word;
+}
+
+.body :global(.ProseMirror p) {
+  margin: 0 0 8px;
+}
+
+/* Textbook-style serif headings; body text stays Inter. A font family picked in the ribbon sits on an inner span and still wins.
+   This rule outranks the [dir='rtl'] h1/h2 sans rule in variables.css, so Hebrew headings use the token's Hebrew serifs. */
+.body :global(.ProseMirror h1),
+.body :global(.ProseMirror h2),
+.body :global(.ProseMirror h3) {
+  font-family: var(--font-page-heading);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.body :global(.ProseMirror h1) {
+  letter-spacing: -0.015em;
+}
+
+/* A formula inside a text selection is highlighted like the selected text beside it. */
+.formulaSelected {
+  background: color-mix(in srgb, var(--ac, #4f6bff) 30%, transparent);
+  border-radius: 2px;
+}
+
+/* A formula being edited shows a selection box, so the user can see which one the keys and size buttons act on. */
+.body :global([data-inline-math]:focus-within) {
+  background: color-mix(in srgb, var(--ac, #4f6bff) 18%, transparent);
+  box-shadow: 0 0 0 1px var(--ac, #4f6bff);
+  border-radius: 3px;
+}
+
+/* The page reset zeroes list padding, so outside markers sit past the body's clipped left edge and never show. */
+.body :global(.ProseMirror ul),
+.body :global(.ProseMirror ol) {
+  padding-left: 1.5em;
+  margin: 0 0 8px;
+}
+
+/* Quote is otherwise indistinguishable from plain text; the rule is the only cue that the block is a quote. */
+.body :global(.ProseMirror blockquote) {
+  margin: 0 0 8px;
+  padding-left: 12px;
+  border-left: 3px solid var(--color-ink-muted, #8a8f98);
+}
+
+.body :global(.ProseMirror[contenteditable='false']) {
+  pointer-events: none;
+}
+
+.body :global(.ProseMirror a) {
+  color: var(--color-primary);
+}
+
+/* An empty formula is a visible dotted slot, so it can be found and clicked. */
+.inlineField.inlineEmpty {
+  min-width: 1.6em;
+  min-height: 1.2em;
+  border: 1px dashed var(--color-ink-muted, #8a8f98);
+  border-radius: 3px;
+}
+
+/* Hides mathlive's corner menu and keyboard buttons: the text itself is the editor. */
+.inlineField::part(menu-toggle),
+.inlineField::part(virtual-keyboard-toggle) {
+  display: none;
+}
+
+/* Inline math sits on the text baseline; the field grows only as wide as its content. */
+.inlineMath {
+  display: inline-block;
+  vertical-align: baseline;
+}
+
+/* The field reads as part of the text line: no box, no fill, no focus ring. Mathlive's own
+   background is set through its CSS variable, since its inner container paints the white. */
+.inlineField {
+  display: inline-block;
+  min-width: 2ch;
+  font-size: 1em;
+  padding: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  /* Mathlive paints its own default ink; take the page text colour so the formula stays readable on the dark page. */
+  color: var(--color-ink, inherit);
+}
+
+.inlineError {
+  color: var(--color-ink-muted);
+  font-family: var(--font-mono, monospace);
+}

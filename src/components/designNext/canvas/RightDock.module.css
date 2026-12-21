@@ -1,0 +1,120 @@
+/* The column sits on the canvas' inline-end edge; the open panels split its height equally. */
+.column {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-self: stretch;
+  min-height: 0;
+  border-inline-start: 1px solid var(--color-hairline);
+  background: var(--color-surface-1);
+}
+
+/* Straddles the column's inline-start edge, the one that faces the canvas. Logical sides keep it right in RTL. */
+.divider {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -3px;
+  width: 6px;
+  z-index: 1;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.divider:focus-visible {
+  outline: 1px solid var(--color-primary);
+  outline-offset: -1px;
+}
+
+.panel {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-block-end: 1px solid var(--color-hairline);
+}
+
+.panel:last-child {
+  border-block-end: 0;
+}
+
+/* Figma Inspector tab bar: a full-width segmented control with 8px around it, hairline under. */
+.tabs {
+  flex: none;
+  padding: var(--space-2);
+  border-block-end: 1px solid var(--color-hairline);
+}
+
+.tabs > [role='group'] {
+  display: flex;
+}
+
+.tabs > [role='group'] > button {
+  flex: 1 1 0;
+}
+
+/* Figma PanelHeader (Kind=Panel): 28px, mono caps title, icon actions at the end, hairline under it. */
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 28px;
+  padding-inline: var(--space-3) var(--space-1);
+  border-block-end: 1px solid var(--color-hairline);
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font: var(--type-label-mono-caps);
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+}
+
+.actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.actions:empty {
+  display: none;
+}
+
+.body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* CanvasContextBar (merged from CanvasContextBar.module.css) */
+.bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+/* StatusBar (merged from StatusBar.module.css) */
+.statusBar {
+  height: 26px;
+  padding-block: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Plain text button: the status bar is one line of metrics, so Fit must not look like a toolbar button. */
+.fitBtn {
+  border: 0;
+  padding: 0 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.fitBtn:hover {
+  color: var(--color-ink);
+}

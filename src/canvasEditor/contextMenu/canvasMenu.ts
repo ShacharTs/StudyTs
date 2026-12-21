@@ -1,6 +1,7 @@
 import { useCanvasStore, pasteClipboard, addObject } from '@canvasStore';
 import { centerPage } from '../viewport/pageViewport';
 import { spawnAtPoint } from '../interaction/drawTools';
+import { requestTextEdit } from '../objectViews/textEditRequest';
 import { AI_TEXT } from '@i18n';
 import { describePage } from '@ai/context/selectionSummary';
 import { requestAiPrompt } from '@ai/chat/aiPromptEvent';
@@ -20,7 +21,7 @@ function zoomToFit(): void {
   centerPage(s.doc.pages, pageIndex);
 }
 
-/** Creates a text object at the click position, or on the current page when there is none. */
+// Creates a text object at the click position, or on the current page when there is none.
 function addTextAt(label: string, anchor?: MenuAnchor, props?: Record<string, unknown>): MenuItem {
   return {
     label,
@@ -29,13 +30,23 @@ function addTextAt(label: string, anchor?: MenuAnchor, props?: Record<string, un
         spawnAtPoint(anchor.pageId, 'text', anchor.xMm, anchor.yMm, props);
         return;
       }
-      useCanvasStore.getState().select([addObject('text', props ? { props } : {}).id]);
+      const obj = addObject('text', props ? { props } : {});
+      if (!props?.text) requestTextEdit(obj.id);
+      useCanvasStore.getState().select([obj.id]);
     },
   };
 }
 
-function addAndSelect(label: string, create: () => string): MenuItem {
-  return { label, run: () => useCanvasStore.getState().select([create()]) };
+// Creates an object where the menu was opened (its top-left at the click), or on the current page without a click point.
+function addAtAnchor(label: string, type: 'shape' | 'node' | 'formula', anchor?: MenuAnchor, props?: Record<string, unknown>): MenuItem {
+  return {
+    label,
+    run: () => {
+      const at = anchor ? { x: anchor.xMm, y: anchor.yMm } : {};
+      const obj = addObject(type, { ...at, ...(props ? { props } : {}) }, anchor?.pageId);
+      useCanvasStore.getState().select([obj.id]);
+    },
+  };
 }
 
 function historyItems(): MenuEntry[] {
@@ -49,7 +60,7 @@ function historyItems(): MenuEntry[] {
 
 type Translate = (input?: unknown) => string;
 
-/** One "Ask AI" entry with a pick-list of what to do to the page; picking opens the AI panel with a ready prompt (not sent). */
+// One "Ask AI" entry with a pick-list of what to do to the page; picking opens the AI panel with a ready prompt (not sent).
 function askAiPageEntry(val: Translate): MenuItem {
   const ask = (label: unknown, prompt: unknown): MenuItem => ({
     label: val(label),
@@ -76,13 +87,13 @@ export function buildCanvasMenu(val: Translate, anchor?: MenuAnchor): MenuEntry[
     ...historyItems(),
     { label: 'Paste', run: pasteClipboard },
     null,
-    addTextAt('Add Text Box', anchor),
-    addTextAt('Add Sticky Note', anchor, STICKY_PROPS),
-    addAndSelect('Add Shape', () => addObject('shape', { props: { shape: 'rect' } }).id),
-    addAndSelect('Add State Node', () => addObject('node').id),
-    addAndSelect('Add Formula', () => addObject('formula', { props: { latex: '\\text{formula}' } }).id),
+    addTextAt('Add text box', anchor),
+    addTextAt('Add sticky note', anchor, STICKY_PROPS),
+    addAtAnchor('Add shape', 'shape', anchor, { shape: 'rect' }),
+    addAtAnchor('Add state node', 'node', anchor),
+    addAtAnchor('Add formula', 'formula', anchor, { latex: '', display: false, fontSize: 16 }),
     null,
-    { label: 'Select All', run: selectAll },
+    { label: 'Select all', run: selectAll },
     { label: 'Zoom to Fit', run: zoomToFit },
   ];
 }

@@ -1,9 +1,8 @@
 /** Pure frame plan for the MP4 export: which timeline instant and which step each video frame shows. */
 
-// The player waits for a click between steps; a video cannot, so each step's finished frame is held for reading.
-export const STEP_HOLD_MS = 1500;
-// Animations are played this many times slower than the live player, so the motion can be followed in a video.
-export const EXPORT_SLOWDOWN = 2;
+// Export plays at 1:1 real-time speed without artificial step holds, matching the live lesson duration.
+export const STEP_HOLD_MS = 0;
+export const EXPORT_SLOWDOWN = 1;
 
 export interface Pacing {
   slowdown: number;

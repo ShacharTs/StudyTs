@@ -33,3 +33,9 @@ export interface McpServerRuntimeState {
   errorMessage?: string;
   pid?: number;
 }
+
+export interface ClientEntry {
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
+}

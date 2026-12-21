@@ -2,11 +2,27 @@
 div.root {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  width: 100vw;
+  height: calc(100vh / var(--ui-zoom, 1));
+  width: calc(100vw / var(--ui-zoom, 1));
   background: var(--bg-primary);
   color: var(--text-primary);
   overflow: hidden;
+}
+
+/* Figma: the rail runs the full height; the top bar and the page sit in the column beside it. */
+div.frame {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+div.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 div.body {
@@ -23,7 +39,17 @@ main.main {
   overflow-x: hidden;
   display: flex;
   flex-direction: column;
+  position: relative;
 }
 main.dashboard { padding: 16px 24px; overflow-y: auto; }
 main.canvas { padding: 0; overflow-y: hidden; }
 main.content { padding: 8px 16px; overflow-y: hidden; }
+
+/* Settings page (Figma 04 B) covers the main column, padding included. */
+.settingsPage {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  background: var(--color-canvas);
+}

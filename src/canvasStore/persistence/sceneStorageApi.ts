@@ -1,7 +1,7 @@
 import type { DocState } from '../model/sceneModel';
 import { SCENE_CHANGED_EVENT } from '@core/canvasBlocks/sceneChangedEvent';
 
-/** The scene version each key was last loaded or saved at, sent back so the server can refuse a save based on stale content. */
+// The scene version each key was last loaded or saved at, sent back so the server can refuse a save based on stale content.
 const knownVersions = new Map<string, number>();
 
 function rememberVersion(key: string, version: unknown): void {

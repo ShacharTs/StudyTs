@@ -2,7 +2,7 @@
 
 export type DollarMathSegment = { type: 'text' | 'math'; content: string; display?: boolean };
 
-/** A $$display$$ or $inline$ span starting at i, if it closes (an empty $$ pair is not inline math). */
+// A $$display$$ or $inline$ span starting at i, if it closes (an empty $$ pair is not inline math).
 function matchMath(source: string, i: number): { segment: DollarMathSegment; next: number } | null {
   if (source.startsWith('$$', i)) {
     const end = source.indexOf('$$', i + 2);
@@ -47,7 +47,7 @@ export function splitDollarMathSegments(source: string): DollarMathSegment[] {
 
 const isBlockMath = (seg: DollarMathSegment | undefined): boolean => seg?.type === 'math' && seg.display === true;
 
-/** What shares the line on one side of a segment: '' when that side is empty, otherwise a non-blank marker. */
+// What shares the line on one side of a segment: '' when that side is empty, otherwise a non-blank marker.
 function neighbourOnLine(seg: DollarMathSegment | undefined, side: 'before' | 'after'): string {
   if (!seg || isBlockMath(seg)) return '';
   if (seg.type === 'math') return 'x';

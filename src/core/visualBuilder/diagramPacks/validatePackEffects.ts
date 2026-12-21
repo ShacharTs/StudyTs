@@ -8,9 +8,9 @@ import {
   checkLocalizedLabel,
   checkNumberIn,
   checkUnknownFields,
-  isRecord,
   packIssue,
 } from './validatePackPrimitives';
+import { isRecord } from '../../shared/valueHelpers';
 
 const EFFECT_FIELDS = ['id', 'label', 'description', 'kinds', 'duration', 'icon', 'tone', 'anime'];
 const ANIME_FIELDS = [...Object.keys(PACK_ANIME_RANGES), 'easing'];
@@ -39,7 +39,7 @@ function kindIssues(value: unknown, path: string): StylePackIssue[] {
   return checkArray(value, [1, OBJECT_KINDS.length], path, 'bad-effect', (item, itemPath) => checkEnum(item, OBJECT_KINDS, itemPath, 'bad-enum'));
 }
 
-export function validatePackAnime(value: unknown, path: string): StylePackIssue[] {
+function validatePackAnime(value: unknown, path: string): StylePackIssue[] {
   if (!isRecord(value)) return [packIssue(path, 'bad-effect', 'anime must be an object')];
   const { min, max } = PACK_LIMITS.animeValues;
   const easingIssues = value.easing === undefined ? [] : checkEnum(value.easing, PACK_EASINGS, `${path}.easing`, 'bad-enum');

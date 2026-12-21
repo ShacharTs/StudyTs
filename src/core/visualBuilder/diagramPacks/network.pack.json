@@ -237,7 +237,7 @@
         "w": 18,
         "h": 16
       },
-      "outline": "rect",
+      "outline": {"polygon": [[0, 0], [1, 0], [1, 0.75], [0.53, 0.75], [0.53, 1], [0.47, 1], [0.47, 0.75], [0, 0.75]]},
       "anchors": [
         {
           "id": "top",
@@ -294,7 +294,7 @@
         "w": 19,
         "h": 12.8
       },
-      "outline": "ellipse",
+      "outline": {"polygon": [[0.237, 0.968], [0.144, 0.946], [0.068, 0.866], [0.022, 0.745], [0.016, 0.606], [0.051, 0.477], [0.121, 0.384], [0.211, 0.344], [0.233, 0.224], [0.277, 0.119], [0.34, 0.038], [0.416, 0], [0.499, 0], [0.581, 0], [0.657, 0.039], [0.719, 0.121], [0.763, 0.246], [0.854, 0.273], [0.931, 0.349], [0.982, 0.463], [1, 0.598], [0.982, 0.732], [0.931, 0.846], [0.854, 0.922]]},
       "anchors": [
         {
           "id": "top",
@@ -400,7 +400,7 @@
         "w": 16,
         "h": 18
       },
-      "outline": "rect",
+      "outline": {"polygon": [[0, 0.167], [0.03, 0.11], [0.117, 0.06], [0.25, 0.022], [0.413, 0.003], [0.587, 0.003], [0.75, 0.022], [0.883, 0.06], [0.97, 0.11], [1, 0.167], [1, 0.833], [0.97, 0.89], [0.883, 0.94], [0.75, 0.978], [0.587, 0.997], [0.413, 0.997], [0.25, 0.978], [0.117, 0.94], [0.03, 0.89], [0, 0.833]]},
       "anchors": [
         {
           "id": "top",
@@ -479,194 +479,6 @@
         "frame",
         "datagram",
         "message"
-      ]
-    }
-  ],
-  "templates": [
-    {
-      "id": "network-lan",
-      "name": {
-        "en": "Small LAN",
-        "he": "רשת קטנה"
-      },
-      "category": "network",
-      "description": {
-        "en": "Clients, a switch, a router, a server.",
-        "he": "לקוחות, מתג, נתב ושרת."
-      },
-      "objects": [
-        {
-          "key": "c1",
-          "ref": "network/client",
-          "at": {
-            "x": 0.14,
-            "y": 0.8
-          },
-          "label": {
-            "en": "PC 1",
-            "he": "PC 1"
-          }
-        },
-        {
-          "key": "c2",
-          "ref": "network/client",
-          "at": {
-            "x": 0.14,
-            "y": 0.3
-          },
-          "label": {
-            "en": "PC 2",
-            "he": "PC 2"
-          }
-        },
-        {
-          "key": "sw",
-          "ref": "network/switch",
-          "at": {
-            "x": 0.38,
-            "y": 0.55
-          },
-          "label": {
-            "en": "Switch",
-            "he": "Switch"
-          }
-        },
-        {
-          "key": "rt",
-          "ref": "network/router",
-          "at": {
-            "x": 0.62,
-            "y": 0.55
-          },
-          "label": {
-            "en": "Router",
-            "he": "Router"
-          }
-        },
-        {
-          "key": "cl",
-          "ref": "network/cloud",
-          "at": {
-            "x": 0.86,
-            "y": 0.3
-          },
-          "label": {
-            "en": "Internet",
-            "he": "Internet"
-          }
-        },
-        {
-          "key": "sv",
-          "ref": "network/server",
-          "at": {
-            "x": 0.86,
-            "y": 0.78
-          },
-          "label": {
-            "en": "Server",
-            "he": "Server"
-          }
-        }
-      ],
-      "links": [
-        {
-          "from": "c1",
-          "to": "sw",
-          "arrow": false
-        },
-        {
-          "from": "c2",
-          "to": "sw",
-          "arrow": false
-        },
-        {
-          "from": "sw",
-          "to": "rt",
-          "arrow": false
-        },
-        {
-          "from": "rt",
-          "to": "cl",
-          "arrow": false
-        },
-        {
-          "from": "rt",
-          "to": "sv",
-          "arrow": false
-        }
-      ],
-      "steps": [
-        {
-          "caption": {
-            "en": "PC 1 has a packet to send",
-            "he": "למחשב 1 יש חבילה לשליחה"
-          },
-          "show": [
-            "c1",
-            "c2",
-            "sw",
-            "rt",
-            "cl",
-            "sv"
-          ],
-          "effects": [
-            {
-              "effect": "glow",
-              "target": "c1"
-            }
-          ]
-        },
-        {
-          "caption": {
-            "en": "The switch forwards it",
-            "he": "המתג מעביר אותה"
-          },
-          "show": [],
-          "effects": [
-            {
-              "effect": "travel",
-              "target": "c1->sw"
-            },
-            {
-              "effect": "glow",
-              "target": "sw"
-            }
-          ]
-        },
-        {
-          "caption": {
-            "en": "The router picks the next hop",
-            "he": "הנתב בוחר את הקפיצה הבאה"
-          },
-          "show": [],
-          "effects": [
-            {
-              "effect": "travel",
-              "target": "sw->rt"
-            },
-            {
-              "effect": "glow",
-              "target": "rt"
-            }
-          ]
-        },
-        {
-          "caption": {
-            "en": "The server receives it",
-            "he": "השרת מקבל אותה"
-          },
-          "show": [],
-          "effects": [
-            {
-              "effect": "travel",
-              "target": "rt->sv"
-            },
-            {
-              "effect": "pulse",
-              "target": "sv"
-            }
-          ]
-        }
       ]
     }
   ]

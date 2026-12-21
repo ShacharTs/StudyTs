@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useCanvasStore, clampZoom } from '@canvasStore';
+import { markViewMovedByUser } from './pageViewport';
 
 export function useViewportControls(viewportRef: React.RefObject<HTMLElement | null>): void {
   useEffect(() => {
@@ -8,6 +9,7 @@ export function useViewportControls(viewportRef: React.RefObject<HTMLElement | n
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      markViewMovedByUser();
       const { zoom, panX, panY } = useCanvasStore.getState().viewport;
       if (e.ctrlKey || e.metaKey) {
         const next = clampZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
@@ -46,6 +48,7 @@ export function useViewportControls(viewportRef: React.RefObject<HTMLElement | n
       };
 
       const onMove = (moveEvent: PointerEvent) => {
+        markViewMovedByUser();
         useCanvasStore.getState().setViewport({
           panX: start.panX + (moveEvent.clientX - start.x),
           panY: start.panY + (moveEvent.clientY - start.y),

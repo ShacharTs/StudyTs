@@ -1,8 +1,9 @@
 import fs from 'fs/promises';
 import fsSync from 'fs';
 import path from 'path';
+import type { McpToolDefinition } from './BaseMcpServer.js';
 
-export interface NotebookSnippet {
+interface NotebookSnippet {
   id: string;
   title: string;
   content: string;
@@ -19,6 +20,24 @@ export interface NotebookData {
 
 type Args = Record<string, unknown>;
 
+// MCP schemas of the notebook tools, served by studyTsServer; reads go through studyts_read (readTools.ts).
+export const NOTEBOOK_TOOLS: McpToolDefinition[] = [
+  {
+    name: 'upsert_note',
+    description: 'Uploads parsed document snippets, notes, or canvas definitions to a user research notebook.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        notebookId: { type: 'string', description: 'Notebook ID (defaults to "default")' },
+        title: { type: 'string', description: 'Snippet title or heading' },
+        content: { type: 'string', description: 'Markdown / text content or formula' },
+        tags: { type: 'array', items: { type: 'string' }, description: 'Optional categorization tags' },
+      },
+      required: ['title', 'content'],
+    },
+  },
+];
+
 const DEFAULT_LIMIT = 5;
 
 function matches(snippet: NotebookSnippet, query: string): boolean {
@@ -29,7 +48,7 @@ function matches(snippet: NotebookSnippet, query: string): boolean {
   );
 }
 
-/** The three notebook tools, bound to a notebooks folder (injectable so tests can use a temp dir). */
+/** The notebook handlers, bound to a notebooks folder (injectable so tests can use a temp dir). */
 export function createNotebookTools(notebooksDir: string) {
   const fileOf = (id: string) => path.join(notebooksDir, `${id}.json`);
 

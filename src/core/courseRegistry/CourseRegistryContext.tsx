@@ -16,3 +16,8 @@ export function useCourseRegistry(): CourseRegistryContextValue {
   if (!ctx) throw new Error('useCourseRegistry must be used within a CourseRegistryProvider');
   return ctx;
 }
+
+/** The live registry when a provider is mounted, else null: for parts that also render alone, such as the Studio in tests. */
+export function useOptionalCourseRegistry(): CourseRegistryContextValue | null {
+  return useContext(CourseRegistryContext);
+}

@@ -4,7 +4,7 @@ import type { Point } from '@core/geometry/geometryPrimitives';
 
 export type { PortSide };
 
-/** Anchor position as a fraction of the box (x, y). */
+// Anchor position as a fraction of the box (x, y).
 const SIDE_FRACTION: Record<PortSide, [number, number]> = {
   top: [0.5, 0],
   right: [1, 0.5],
@@ -15,8 +15,6 @@ const SIDE_FRACTION: Record<PortSide, [number, number]> = {
   'bottom-left': [0, 1],
   'top-left': [0, 0],
 };
-
-export const PORT_SIDES = Object.keys(SIDE_FRACTION) as PortSide[];
 
 export const CONNECTABLE_TYPES = new Set<ObjectType>(['node', 'shape']);
 
@@ -68,7 +66,7 @@ function freePoint(
   return fallback;
 }
 
-/** A chosen port wins; otherwise the end floats to the outline point facing the other end. */
+// A chosen port wins; otherwise the end floats to the outline point facing the other end.
 function endPoint(
   shape: SceneObject,
   port: unknown,

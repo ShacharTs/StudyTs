@@ -21,3 +21,17 @@
   outline: 3px solid var(--color-primary);
   outline-offset: 2px;
 }
+
+/* The sheet is lighter than the well and lifted off it. A page far outside the window is not painted or laid out until it
+   comes near, so a long lecture costs about as much as the pages on screen. Print always draws every page. */
+@media screen {
+  .page {
+    content-visibility: auto;
+  }
+
+  :global([data-design='next']) .page {
+    background: var(--paper-bg);
+    border-color: var(--paper-border);
+    box-shadow: var(--shadow-overlay);
+  }
+}

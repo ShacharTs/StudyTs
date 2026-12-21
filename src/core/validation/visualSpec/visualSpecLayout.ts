@@ -1,6 +1,12 @@
-import type { VisualElementSpec, VisualSpec, VisualTweenSpec } from '../../types/visualSpec';
+import { lectureViewport } from './lectureGeometry';
+import { isStepSpec } from './visualSpecKind';
+import type { ClipVisualSpec, StepVisualSpec, VisualTweenSpec, VisualElementSpec, VisualSpec } from '../../types/visualSpec';
+import { evaluateFrame } from '../../visualTimeline/evaluateFrame';
 import { pathSegments, type PathSegment } from '../../geometry/pathSegments';
 import { parseViewBox } from '../../shared/stageSize';
+import { emptyStepSpecMs } from '../../visualBuilder/emptyStepTiming';
+import { flattenVisualElements } from './allVisualElements';
+import { tweenEndTimes } from '../../visualTimeline/stepTweenTiming';
 
 interface Box {
   x: number;
@@ -9,7 +15,7 @@ interface Box {
   h: number;
 }
 
-// An element as it looks at the end of one step: tweened attributes applied, shifted by translateX/Y, hidden at opacity 0.
+// An element as it looks at one moment of the lesson: its motion values applied, shifted by x/y, hidden at opacity 0.
 interface Placed {
   el: VisualElementSpec;
   opacity: number;
@@ -18,7 +24,7 @@ interface Placed {
 }
 
 // `ids` are the elements to outline in the editor; `message` is the sentence for lists and for the AI.
-export type LayoutIssueKind = 'outline' | 'crossed' | 'overlap' | 'outside' | 'partlyOutside' | 'orphan';
+type LayoutIssueKind = 'outline' | 'crossed' | 'overlap' | 'outside' | 'partlyOutside' | 'orphan' | 'captionZone';
 
 export interface LayoutIssue {
   ids: string[];
@@ -26,13 +32,14 @@ export interface LayoutIssue {
   kind: LayoutIssueKind;
   // The shape or line the text collides with, when there is one.
   other?: string;
+  measurement?: { box: Box; viewport: Box; seconds: number };
   message: string;
 }
 
 const TEXT_KINDS = ['math', 'bubble'];
-const SLOT_GROUP = /^(bubble|strip)-\d+$/;
+const SLOT_GROUP = /^(bubble|strip|say)-\d+$/;
 
-const num = (value: number | string | undefined): number => Number(value ?? 0);
+const num = (value: unknown): number => Number(value ?? 0);
 
 const viewBoxSize = (viewBox: string) => parseViewBox(viewBox);
 
@@ -127,6 +134,7 @@ function sitsOnOutline(box: Box, other: Placed): boolean {
 
 function crossedByLine(box: Box, other: Placed): boolean {
   if (other.el.kind !== 'path') return false;
+  if (Number(other.el.style?.strokeDasharray) === 1 && Number(other.el.style?.strokeDashoffset) >= 1) return false;
   return pathSegments(String(other.el.attrs.d ?? ''), other.dx, other.dy).some((segment) => segmentHitsBox(segment, box));
 }
 
@@ -134,8 +142,11 @@ function crossedByLine(box: Box, other: Placed): boolean {
 const isRelated = (a: VisualElementSpec, b: VisualElementSpec): boolean =>
   a.builder?.parent === b.id || b.builder?.parent === a.id || (a.builder?.group !== undefined && a.builder.group === b.builder?.group);
 
+// A flow, spark, trace or travel overlay only passes over labels for a moment on its way along an arrow.
+const isOverlay = (el: VisualElementSpec): boolean => el.builder?.overlay !== undefined || el.builder?.fx === true;
+
 function crossingIssue(text: Placed, box: Box, other: Placed): LayoutIssue | null {
-  if (other.el.builder?.fx === true || isRelated(text.el, other.el)) return null;
+  if (isRelated(text.el, other.el) || isOverlay(other.el)) return null;
   if (sitsOnOutline(box, other)) return { ids: [text.el.id], other: other.el.id, kind: 'outline', message: `"${text.el.id}" sits on the outline of "${other.el.id}"` };
   return crossedByLine(box, other) ? { ids: [text.el.id], other: other.el.id, kind: 'crossed', message: `"${text.el.id}" is crossed by the line "${other.el.id}"` } : null;
 }
@@ -156,15 +167,17 @@ function overlapIssues(texts: Placed[]): LayoutIssue[] {
   );
 }
 
-function boundsIssues(shown: Placed[], viewBox: string): LayoutIssue[] {
-  const frame: Box = { x: 0, y: 0, ...viewBoxSize(viewBox) };
+function boundsIssues(shown: Placed[], viewBox: string, seconds?: number): LayoutIssue[] {
+  const frame = lectureViewport(viewBox) ?? { x: 0, y: 0, ...viewBoxSize(viewBox) };
   return shown.flatMap((placed): LayoutIssue[] => {
     const box = placedBox(placed);
     if (box === null || contains(frame, box)) return [];
     const id = placed.el.id;
-    return isPartlyOutside(box, frame)
-      ? [{ ids: [id], kind: 'partlyOutside' as const, message: `"${id}" partly leaves the viewBox` }]
-      : [{ ids: [id], kind: 'outside' as const, message: `"${id}" leaves the viewBox` }];
+    const issue: LayoutIssue = isPartlyOutside(box, frame)
+      ? { ids: [id], kind: 'partlyOutside', message: `"${id}" partly leaves the viewBox` }
+      : { ids: [id], kind: 'outside', message: `"${id}" leaves the viewBox` };
+    if (seconds !== undefined) issue.measurement = { box, viewport: frame, seconds };
+    return [issue];
   });
 }
 
@@ -177,10 +190,61 @@ const isOrphan = (el: VisualElementSpec, ids: Set<string>): boolean => {
 
 // A label or link whose owner was deleted; nothing draws it in a meaningful place any more.
 function orphanIssues(spec: VisualSpec): LayoutIssue[] {
-  const ids = new Set(spec.elements.map((el) => el.id));
-  return spec.elements
+  const elements = isStepSpec(spec) ? flattenVisualElements(spec.elements) : spec.elements;
+  const ids = new Set(elements.map((el) => el.id));
+  return elements
     .filter((el) => isOrphan(el, ids))
     .map((el) => ({ ids: [el.id], kind: 'orphan' as const, message: `"${el.id}" has a missing parent or link end` }));
+}
+
+// Every moment where something can change: an element or narration starts or ends, or a motion starts or finishes.
+function changeTimes(spec: ClipVisualSpec): number[] {
+  const times = new Set<number>([0]);
+  for (const el of spec.elements) {
+    times.add(el.timing.startTime);
+    times.add(el.timing.startTime + el.timing.duration);
+  }
+  for (const motion of spec.motions) {
+    times.add(motion.timing.startTime);
+    times.add(motion.timing.startTime + motion.timing.duration);
+  }
+  for (const clip of spec.narrations) times.add(clip.timing.startTime);
+  return [...times].sort((a, b) => a - b);
+}
+
+// The state of every element at one lesson time, read from the same evaluator the player and the editor use.
+function statesAt(spec: ClipVisualSpec, seconds: number): Map<string, Placed> {
+  const frame = evaluateFrame(spec, seconds);
+  return new Map(
+    spec.elements.map((el) => [el.id, placedAt(el, frame.elements[el.id])]),
+  );
+}
+
+type FrameElement = ReturnType<typeof evaluateFrame>['elements'][string] | undefined;
+
+function placedAt(el: VisualSpec['elements'][number], current: FrameElement): Placed {
+  const { x: dx = 0, y: dy = 0 } = current?.values ?? {};
+  return { el, opacity: opacityOf(el, current), dx, dy };
+}
+
+function opacityOf(el: VisualSpec['elements'][number], current: FrameElement): number {
+  return current?.visible ? num(current.values.opacity ?? el.style?.opacity ?? 1) : 0;
+}
+
+// The narration caption sits on the bottom of the picture (player and MP4 alike); this share of the height is kept free for it.
+const CAPTION_ZONE_SHARE = 0.2;
+
+// Anything the lesson draws in the caption strip is hidden behind the narration while a line is spoken.
+function captionZoneIssues(shown: Placed[], viewBox: string, narrating: boolean): LayoutIssue[] {
+  if (!narrating) return [];
+  const { w, h } = viewBoxSize(viewBox);
+  const zone: Box = { x: 0, y: h * (1 - CAPTION_ZONE_SHARE), w, h: h * CAPTION_ZONE_SHARE };
+  return shown.flatMap((placed): LayoutIssue[] => {
+    const box = placedBox(placed);
+    if (box === null || SLOT_GROUP.test(placed.el.id) || !overlaps(box, zone)) return [];
+    const id = placed.el.id;
+    return [{ ids: [id], kind: 'captionZone' as const, message: `"${id}" sits in the bottom ${CAPTION_ZONE_SHARE * 100}% of the picture (y > ${Math.round(zone.y)}), where the narration caption is drawn; move it up` }];
+  });
 }
 
 const PARAM_SETTERS: Record<string, (state: Placed, value: number) => void> = {
@@ -189,43 +253,94 @@ const PARAM_SETTERS: Record<string, (state: Placed, value: number) => void> = {
   translateY: (state, value) => void (state.dy = value),
 };
 
-function applyParams(state: Placed, params: VisualTweenSpec['params']): Placed {
-  const next = { ...state, el: { ...state.el, attrs: { ...state.el.attrs } } };
-  for (const [key, value] of Object.entries(params)) {
-    if (PARAM_SETTERS[key]) PARAM_SETTERS[key](next, num(value));
-    else if (typeof value === 'number' && key in next.el.attrs) next.el.attrs[key] = value;
+function applyParams(state: Placed, params: Record<string, unknown>): Placed {
+  let next: Placed = { ...state, el: { ...state.el, attrs: { ...state.el.attrs }, style: { ...state.el.style } } };
+  for (const [key, track] of Object.entries(params)) {
+    const last = Array.isArray(track) ? track.at(-1) : track;
+    if (key === 'keyframes' && last && typeof last === 'object') {
+      next = applyParams(next, last as Record<string, unknown>);
+      continue;
+    }
+    const value = last && typeof last === 'object' && 'to' in last ? (last as { to: unknown }).to : last;
+    setTerminalValue(next, key, value);
   }
   return next;
+}
+
+const terminalBase = (state: Placed, key: string) => ({ translateX: state.dx, translateY: state.dy, opacity: state.opacity })[key] ?? 0;
+
+function setTerminalValue(state: Placed, key: string, value: unknown): void {
+  const setter = PARAM_SETTERS[key];
+  if (setter) {
+    const relative = typeof value === 'string' ? /^([+-])=(\d+(?:\.\d+)?)$/.exec(value) : null;
+    if (relative) setter(state, terminalBase(state, key) + Number(relative[1] + relative[2]));
+    else if (typeof value === 'number') setter(state, value);
+    return;
+  }
+  if (key === 'd' && typeof value === 'string') state.el.attrs.d = value;
+  if (typeof value !== 'number') return;
+  if (key === 'strokeDashoffset') state.el.style = { ...state.el.style, strokeDashoffset: value };
+  else if (key in state.el.attrs) state.el.attrs[key] = value;
 }
 
 function applyTween(states: Map<string, Placed>, tween: VisualTweenSpec): void {
   const targets = Array.isArray(tween.targets) ? tween.targets : [tween.targets];
   for (const id of targets) {
     const state = states.get(id);
-    if (state) states.set(id, applyParams(state, tween.params));
+    if (state) states.set(id, applyParams(state, tween.morphTo ? { ...tween.params, d: tween.morphTo.to } : tween.params));
   }
 }
 
-function startingStates(spec: VisualSpec): Map<string, Placed> {
-  return new Map(spec.elements.map((el) => [el.id, { el, opacity: num(el.style?.opacity ?? 1), dx: 0, dy: 0 }]));
+function startingStates(spec: StepVisualSpec): Map<string, Placed> {
+  return new Map(flattenVisualElements(spec.elements).map((el) => [el.id, { el, opacity: num(el.style?.opacity ?? 1), dx: 0, dy: 0 }]));
 }
 
-function stepIssues(states: Map<string, Placed>, viewBox: string): LayoutIssue[] {
+function stepLayout(spec: StepVisualSpec): LayoutIssue[] {
+  const states = startingStates(spec);
+  const lessonTweens = spec.lessonTweens ?? [];
+  const lessonEnds = tweenEndTimes(lessonTweens, undefined, 0);
+  const wholeLesson = lessonTweens.map((tween, i) => ({ tween, end: lessonEnds[i] })).sort((a, b) => a.end - b.end);
+  let nextLessonTween = 0;
+  let start = 0;
+  const hidden = new Set(spec.steps.flatMap((step) => step.enter ?? []));
+  return spec.steps.flatMap((step, index) => {
+    step.enter?.forEach((id) => hidden.delete(id));
+    step.exit?.forEach((id) => hidden.add(id));
+    const stepEnds = tweenEndTimes(step.tweens, step.labels, start);
+    const ending = step.tweens.map((tween, i) => ({ tween, end: stepEnds[i] }));
+    const length = step.durationMs ?? (index > 0 && !ending.length ? emptyStepSpecMs(spec.speed ?? 1) : 0);
+    const end = ending.reduce((latest, track) => Math.max(latest, track.end), start + length);
+    while (nextLessonTween < wholeLesson.length && (wholeLesson[nextLessonTween].end <= end || index === spec.steps.length - 1)) {
+      ending.push(wholeLesson[nextLessonTween++]);
+    }
+    ending.sort((a, b) => a.end - b.end).forEach(({ tween }) => applyTween(states, tween));
+    start = end;
+    return stepIssues(new Map([...states].filter(([id]) => !hidden.has(id))), spec.viewBox, false);
+  });
+}
+
+function stepIssues(states: Map<string, Placed>, viewBox: string, narrating: boolean, seconds?: number): LayoutIssue[] {
   const shown = [...states.values()].filter((placed) => placed.opacity > 0);
   const texts = shown.filter((placed) => TEXT_KINDS.includes(placed.el.kind));
-  return [...outlineIssues(texts, shown), ...overlapIssues(texts), ...boundsIssues(shown, viewBox)];
+  return [...outlineIssues(texts, shown), ...overlapIssues(texts), ...boundsIssues(shown, viewBox, seconds), ...captionZoneIssues(shown, viewBox, narrating)];
 }
 
-// Geometry check for authored specs, run on what each step shows after its tweens: text boxes must not sit on shape
-// outlines or lines, must not overlap each other (bubble-N and strip-N slots may share a spot), and everything visible
-// stays inside the viewBox. Orphans are checked once against the spec, not per step. Each issue is reported once.
-export function findLayoutIssues(spec: VisualSpec): LayoutIssue[] {
-  const states = startingStates(spec);
-  const issues = spec.steps.flatMap((step) => {
-    step.tweens.forEach((tween) => applyTween(states, tween));
-    return stepIssues(states, spec.viewBox);
-  });
-  return [...new Map([...orphanIssues(spec), ...issues].map((issue) => [issue.message, issue])).values()];
+const isNarratedAt = (spec: ClipVisualSpec, seconds: number): boolean =>
+  spec.narrations.some((clip) => seconds >= clip.timing.startTime && seconds < clip.timing.startTime + clip.timing.duration);
+
+// Geometry check for authored specs, run on what is on the stage at each change of the lesson: text boxes must not sit
+// on shape outlines or lines, must not overlap each other (bubble-N and strip-N slots may share a spot), and everything
+// visible stays inside the viewBox. Orphans are checked once against the spec. Each issue is reported once.
+export function findLayoutIssues(spec: VisualSpec, includeMeasurements = false): LayoutIssue[] {
+  const issues = isStepSpec(spec) ? stepLayout(spec) : changeTimes(spec).flatMap((seconds) =>
+    stepIssues(statesAt(spec, seconds), spec.viewBox, isNarratedAt(spec, seconds), includeMeasurements ? seconds : undefined));
+  const unique = new Map<string, LayoutIssue>();
+  for (const issue of [...orphanIssues(spec), ...issues]) {
+    if (!unique.has(issue.message)) unique.set(issue.message, issue);
+  }
+  return [...unique.values()];
 }
 
-export const checkVisualSpecLayout = (spec: VisualSpec): string[] => findLayoutIssues(spec).map((issue) => issue.message);
+export const checkVisualSpecLayout = (spec: VisualSpec): string[] => findLayoutIssues(spec)
+  .filter((issue) => !isStepSpec(spec) || issue.kind !== 'partlyOutside')
+  .map((issue) => issue.message);

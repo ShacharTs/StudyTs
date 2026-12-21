@@ -4,12 +4,16 @@
  */
 
 import { Router, Request, Response } from 'express';
+import path from 'path';
 import { handleTopicCrud } from './topicCrud.js';
 import { handleTopicVisualSave } from './topicVisual.js';
 import { route } from '../utils/routeHandler.js';
 import { PrismaClient, Prisma } from '@prisma/client';
 import { syncCourseToFile, removeCourseFiles, removeWeekFiles } from '../utils/fileSync.js';
 import { invalidateRegistryCache } from '../utils/registryCache.js';
+import { LEGACY_ASSETS_ROOT } from '../utils/assetPaths.js';
+import { removeInsideSync } from '../utils/safeRemove.js';
+import { deleteCourseExamArtifacts } from '../exams/courseExamCleanup.js';
 
 async function createWeek(prisma: PrismaClient, courseId: string, weekKey: string, title: Prisma.InputJsonValue | undefined, res: Response): Promise<void> {
   const existing = await prisma.week.findUnique({
@@ -93,6 +97,35 @@ interface CoursePayload {
   badge?: Record<string, string>;
 }
 
+// A new course takes defaults for every field the caller left out.
+function newCourseData(id: string, course: CoursePayload) {
+  return {
+    id,
+    code: course.code || id.toUpperCase(),
+    title: course.title || { en: id },
+    subtitle: course.subtitle || { en: '' },
+    description: course.description || { en: '' },
+    icon: course.icon || 'BookOpen',
+    color: course.color || 'rgba(100,100,100,0.15)',
+    accent: course.accent || '#888888',
+    badge: course.badge || { en: '' },
+  };
+}
+
+// An update changes only the fields the caller sent.
+function courseUpdateData(course: CoursePayload) {
+  return {
+    ...(course.code && { code: course.code }),
+    ...(course.title && { title: course.title }),
+    ...(course.subtitle !== undefined && { subtitle: course.subtitle }),
+    ...(course.description !== undefined && { description: course.description }),
+    ...(course.icon && { icon: course.icon }),
+    ...(course.color && { color: course.color }),
+    ...(course.accent && { accent: course.accent }),
+    ...(course.badge && { badge: course.badge }),
+  };
+}
+
 async function createCourse(prisma: PrismaClient, id: string, course: CoursePayload, res: Response): Promise<void> {
   const existing = await prisma.course.findUnique({ where: { id } });
   if (existing) {
@@ -100,19 +133,7 @@ async function createCourse(prisma: PrismaClient, id: string, course: CoursePayl
     return;
   }
 
-  const created = await prisma.course.create({
-    data: {
-      id,
-      code: course.code || id.toUpperCase(),
-      title: course.title || { en: id },
-      subtitle: course.subtitle || { en: '' },
-      description: course.description || { en: '' },
-      icon: course.icon || 'BookOpen',
-      color: course.color || 'rgba(100,100,100,0.15)',
-      accent: course.accent || '#888888',
-      badge: course.badge || { en: '' },
-    },
-  });
+  const created = await prisma.course.create({ data: newCourseData(id, course) });
 
   await syncCourseToFile(prisma, created.id);
   invalidateRegistryCache();
@@ -120,28 +141,21 @@ async function createCourse(prisma: PrismaClient, id: string, course: CoursePayl
 }
 
 async function updateCourse(prisma: PrismaClient, id: string, course: CoursePayload, res: Response): Promise<void> {
-  const updated = await prisma.course.update({
-    where: { id },
-    data: {
-      ...(course.code && { code: course.code }),
-      ...(course.title && { title: course.title }),
-      ...(course.subtitle && { subtitle: course.subtitle }),
-      ...(course.description && { description: course.description }),
-      ...(course.icon && { icon: course.icon }),
-      ...(course.color && { color: course.color }),
-      ...(course.accent && { accent: course.accent }),
-      ...(course.badge && { badge: course.badge }),
-    },
-  });
+  const updated = await prisma.course.update({ where: { id }, data: courseUpdateData(course) });
 
   await syncCourseToFile(prisma, updated.id);
   invalidateRegistryCache();
   res.json({ updatedId: updated.id });
 }
 
-async function deleteCourse(prisma: PrismaClient, id: string, res: Response): Promise<void> {
-  await prisma.course.delete({ where: { id } });
+export async function deleteCourse(prisma: PrismaClient, id: string, res: Response): Promise<void> {
+  const existing = await prisma.course.findUnique({ where: { id } });
+  if (existing) {
+    await prisma.course.delete({ where: { id } });
+  }
+  await deleteCourseExamArtifacts(id);
   removeCourseFiles(id);
+  removeInsideSync(LEGACY_ASSETS_ROOT, path.join(LEGACY_ASSETS_ROOT, id));
   invalidateRegistryCache();
   res.json({ updatedId: id });
 }

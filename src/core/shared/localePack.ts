@@ -7,7 +7,7 @@ import {
   RESERVED_LOCALE_CODES,
 } from './localePackLimits.js';
 
-export interface LocalePackMeta {
+interface LocalePackMeta {
   code: string;
   nativeName: string;
   englishName: string;
@@ -20,7 +20,7 @@ export interface LocalePack {
   strings: Record<string, string>;
 }
 
-export type PackIssueLevel = 'error' | 'warning';
+type PackIssueLevel = 'error' | 'warning';
 
 export interface PackIssue {
   level: PackIssueLevel;
@@ -57,8 +57,10 @@ function validateCode(code: unknown): { code: string; issues: PackIssue[] } {
   return { code, issues: [] };
 }
 
+const UNSET_DIRECTIONS: unknown[] = [undefined, null, ''];
+
 function resolveDirection(code: string, dir: unknown): { dir: 'ltr' | 'rtl'; valid: boolean } {
-  if (dir === undefined || dir === null || dir === '') {
+  if (UNSET_DIRECTIONS.includes(dir)) {
     const isDefaultRtl = DEFAULT_RTL_CODES.includes(code.split('-')[0].toLowerCase());
     return { dir: isDefaultRtl ? 'rtl' : 'ltr', valid: true };
   }
@@ -102,6 +104,14 @@ function validateMeta(raw: Record<string, unknown>): { meta: LocalePackMeta | nu
   };
 }
 
+// Why one translation is skipped, or null when it is kept.
+function stringProblem(key: string, value: unknown, knownKeys: ReadonlySet<string>): string | null {
+  if (!knownKeys.has(key)) return `Unknown translation key: "${key}"`;
+  if (typeof value !== 'string' || value.trim() === '') return `Non-string or empty translation for key "${key}"`;
+  if (value.length > LOCALE_PACK_LIMITS.maxStringLength) return `Translation string exceeds max length for key "${key}"`;
+  return null;
+}
+
 function validateStrings(
   rawStrings: Record<string, unknown>,
   knownKeys: ReadonlySet<string>
@@ -118,39 +128,25 @@ function validateStrings(
   for (const [key, value] of entries) {
     if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
 
-    if (!knownKeys.has(key)) {
-      issues.push({ level: 'warning', key, message: `Unknown translation key: "${key}"` });
+    const problem = stringProblem(key, value, knownKeys);
+    if (problem) {
+      issues.push({ level: 'warning', key, message: problem });
       continue;
     }
 
-    if (typeof value !== 'string' || value.trim() === '') {
-      issues.push({ level: 'warning', key, message: `Non-string or empty translation for key "${key}"` });
-      continue;
-    }
-
-    if (value.length > LOCALE_PACK_LIMITS.maxStringLength) {
-      issues.push({ level: 'warning', key, message: `Translation string exceeds max length for key "${key}"` });
-      continue;
-    }
-
-    strings[key] = value;
+    strings[key] = value as string;
   }
 
   return { strings, issues };
 }
 
+const isPlainObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
+
 function checkRootStructure(raw: unknown): { obj: Record<string, unknown> | null; issue?: PackIssue } {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { obj: null, issue: { level: 'error', message: 'Locale pack must be an object' } };
-  }
-  const obj = raw as Record<string, unknown>;
-  if (!obj.meta || typeof obj.meta !== 'object' || Array.isArray(obj.meta)) {
-    return { obj: null, issue: { level: 'error', message: 'Locale pack missing meta object' } };
-  }
-  if (!obj.strings || typeof obj.strings !== 'object' || Array.isArray(obj.strings)) {
-    return { obj: null, issue: { level: 'error', message: 'Locale pack missing strings object' } };
-  }
-  return { obj };
+  if (!isPlainObject(raw)) return { obj: null, issue: { level: 'error', message: 'Locale pack must be an object' } };
+  if (!isPlainObject(raw.meta)) return { obj: null, issue: { level: 'error', message: 'Locale pack missing meta object' } };
+  if (!isPlainObject(raw.strings)) return { obj: null, issue: { level: 'error', message: 'Locale pack missing strings object' } };
+  return { obj: raw };
 }
 
 export function validateLocalePack(raw: unknown, knownKeys: ReadonlySet<string>): ValidationResult {

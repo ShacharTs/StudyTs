@@ -54,24 +54,27 @@ const bad = (message: string): never => {
   throw new ArchiveError('invalid_manifest', message);
 };
 
+// A newer archive than this app understands is refused with its own error code.
+function checkedFormatVersion(version: unknown): number {
+  if (typeof version !== 'number') return bad('manifest.formatVersion must be a number');
+  if (version > CURRENT_FORMAT_VERSION) {
+    throw new ArchiveError('unsupported_version', `Archive format ${version} is newer than supported ${CURRENT_FORMAT_VERSION}; update the app`);
+  }
+  return version;
+}
+
+const isCourseId = (id: unknown): boolean => typeof id === 'string' && COURSE_ID_PATTERN.test(id);
+
 export function parseManifest(raw: unknown): ArchiveManifest {
   if (!raw || typeof raw !== 'object') return bad('manifest.json must be an object');
   const m = raw as Record<string, unknown>;
-  if (typeof m.formatVersion !== 'number') return bad('manifest.formatVersion must be a number');
-  if (m.formatVersion > CURRENT_FORMAT_VERSION) {
-    throw new ArchiveError(
-      'unsupported_version',
-      `Archive format ${m.formatVersion} is newer than supported ${CURRENT_FORMAT_VERSION}; update the app`,
-    );
-  }
+  const formatVersion = checkedFormatVersion(m.formatVersion);
   if (!ARCHIVE_KINDS.includes(m.kind as never)) return bad('manifest.kind is not recognised');
   if (!Array.isArray(m.courses)) return bad('manifest.courses must be an array');
   const ids = (m.courses as { id?: unknown }[]).map((c) => c?.id);
-  if (!ids.every((id) => typeof id === 'string' && COURSE_ID_PATTERN.test(id))) {
-    return bad('manifest contains an invalid course id');
-  }
+  if (!ids.every(isCourseId)) return bad('manifest contains an invalid course id');
   return {
-    formatVersion: m.formatVersion,
+    formatVersion,
     kind: m.kind as ArchiveKind,
     createdAt: String(m.createdAt ?? ''),
     appVersion: String(m.appVersion ?? ''),

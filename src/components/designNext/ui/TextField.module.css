@@ -1,0 +1,39 @@
+.field {
+  width: 100%;
+  height: var(--next-control-h, 28px);
+  padding-inline: 10px;
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-sm);
+  background: var(--color-workspace-well);
+  color: var(--color-ink);
+  font: var(--type-body-small);
+  transition: border-color var(--motion-color);
+}
+
+.mono {
+  font: var(--type-mono-meta);
+}
+
+.field::placeholder {
+  color: var(--color-ink-tertiary);
+}
+
+.field:focus,
+.field:focus-visible {
+  border-color: var(--color-primary);
+  outline: none;
+}
+
+.field[aria-invalid='true'] {
+  border-color: var(--color-danger);
+}
+
+.field:disabled {
+  opacity: 0.4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field {
+    transition: none;
+  }
+}

@@ -54,7 +54,7 @@ function anchorClosure(startIds: string[], allObjects: Record<string, SceneObjec
 type CanvasState = ReturnType<typeof useCanvasStore.getState>;
 type OwningPage = CanvasState['doc']['pages'][number] | undefined;
 
-/** How far to nudge the drag so the primary object snaps to neighbours / margins (zero when snapping is off). */
+// How far to nudge the drag so the primary object snaps to neighbours / margins (zero when snapping is off).
 function snapAdjustment(
   currentState: CanvasState,
   owningPage: OwningPage,
@@ -66,22 +66,23 @@ function snapAdjustment(
 ): { x: number; y: number } {
   const primaryOrigin = origins.find((o) => o.id === objectId);
   if (!currentState.snapEnabled || !primaryOrigin) return { x: 0, y: 0 };
-  const primaryObj = currentState.doc.objects[objectId];
   const others = (owningPage?.objects ?? [])
     .filter((id) => id !== objectId && !closureIds.has(id))
     .map((id) => currentState.doc.objects[id])
     .filter((o): o is SceneObject => Boolean(o));
-  const marginLines = owningPage ? { x: [owningPage.margin], y: [owningPage.margin] } : {};
-  const proposedBox = {
-    x: primaryOrigin.x + dxMm,
-    y: primaryOrigin.y + dyMm,
-    w: primaryObj?.w ?? 0,
-    h: primaryObj?.h ?? 0,
-  };
+  const proposedBox = proposedBoxOf(primaryOrigin, currentState.doc.objects[objectId], dxMm, dyMm);
   const gridMm = currentState.showGrid ? VISIBLE_GRID_MM : null;
-  const snapped = snapObjectToGuides(proposedBox, others, 3, true, marginLines, gridMm);
+  const snapped = snapObjectToGuides(proposedBox, others, 3, true, marginLinesOf(owningPage), gridMm);
   return { x: snapped.x - proposedBox.x, y: snapped.y - proposedBox.y };
 }
+
+// Where the primary object would land, with its own size.
+function proposedBoxOf(origin: DragOrigin, object: SceneObject | undefined, dxMm: number, dyMm: number) {
+  return { x: origin.x + dxMm, y: origin.y + dyMm, w: object?.w ?? 0, h: object?.h ?? 0 };
+}
+
+// The page margins act as snap lines on both axes.
+const marginLinesOf = (page: OwningPage) => (page ? { x: [page.margin], y: [page.margin] } : {});
 
 export function computeCollectiveDelta(
   origins: DragOrigin[],
@@ -114,7 +115,7 @@ export function computeCollectiveDelta(
   return { dx: clamped.x - minX, dy: clamped.y - minY };
 }
 
-/** One undo-able "Move" entry covering every dragged object that actually moved. */
+// One undo-able "Move" entry covering every dragged object that actually moved.
 function commitMove(origins: DragOrigin[]): void {
   const cmds = origins
     .map((origin) => {
@@ -126,7 +127,7 @@ function commitMove(origins: DragOrigin[]): void {
   if (cmds.length > 0) useCanvasStore.getState().commit(compositeCommand('Move', cmds));
 }
 
-/** Guides are judged on the final, post-snap position, so a line only shows where edges truly coincide. */
+// Guides are judged on the final, post-snap position, so a line only shows where edges truly coincide.
 function publishAlignmentGuides(pageId: string, primary: DragOrigin | undefined, dx: number, dy: number, closureIds: Set<string>): void {
   const state = useCanvasStore.getState();
   const primaryObj = primary ? state.doc.objects[primary.id] : undefined;
@@ -143,7 +144,7 @@ function publishAlignmentGuides(pageId: string, primary: DragOrigin | undefined,
   useAlignmentGuides.getState().show(pageId, computeAlignmentGuides(moving, others));
 }
 
-/** Where each dragged object sits on screen when the drag starts; the preview between pages is these boxes following the pointer. */
+// Where each dragged object sits on screen when the drag starts; the preview between pages is these boxes following the pointer.
 function measureStartRects(ids: string[]): DragGhost[] {
   return ids
     .map((id) => document.querySelector(`[data-object-id="${id}"]`)?.getBoundingClientRect())
@@ -151,13 +152,33 @@ function measureStartRects(ids: string[]): DragGhost[] {
     .map((r) => ({ left: r.left, top: r.top, width: r.width, height: r.height }));
 }
 
-/** Dropping on another page: put the objects back where the drag found them, then move them across as one undo step. */
+// Dropping on another page: put the objects back where the drag found them, then move them across as one undo step.
 function dropOnPage(targetPageId: string, origins: DragOrigin[], startMm: { x: number; y: number }, clientX: number, clientY: number): void {
   const state = useCanvasStore.getState();
   for (const origin of origins) state._api.patchRaw(origin.id, { x: origin.x, y: origin.y });
   const at = screenToPageMm(targetPageId, state.doc.pages, clientX, clientY);
   if (!at) return;
   moveObjectsToPage(origins.map((o) => o.id), targetPageId, { kind: 'delta', dx: at.x - startMm.x, dy: at.y - startMm.y });
+}
+
+// The draggable objects of the closure with where each one starts; locked ones can be selected but not dragged.
+function movableOrigins(closureIds: Set<string>): DragOrigin[] {
+  return [...closureIds]
+    .map((id) => useCanvasStore.getState().doc.objects[id])
+    .filter((o): o is SceneObject => Boolean(o) && !o.locked)
+    .map((o) => ({ id: o.id, x: o.x, y: o.y }));
+}
+
+// Moves every dragged object by the pointer distance, after snapping and keeping them on the page; returns the applied delta.
+function moveOrigins(pageId: string, objectId: string, origins: DragOrigin[], closureIds: Set<string>, dxMm: number, dyMm: number): { dx: number; dy: number } {
+  const currentState = useCanvasStore.getState();
+  const owningPage = currentState.doc.pages.find((p) => p.id === pageId);
+  const { x: adjX, y: adjY } = snapAdjustment(currentState, owningPage, objectId, origins, closureIds, dxMm, dyMm);
+  const clamped = computeCollectiveDelta(origins, currentState.doc.objects, dxMm + adjX, dyMm + adjY, owningPage?.orientation ?? 'portrait', owningPage?.paperSize ?? 'A4');
+  for (const origin of origins) {
+    currentState._api.patchRaw(origin.id, { x: origin.x + clamped.dx, y: origin.y + clamped.dy });
+  }
+  return clamped;
 }
 
 export function useObjectDrag(objectId: string, pageId: string): (e: React.PointerEvent) => void {
@@ -171,10 +192,9 @@ export function useObjectDrag(objectId: string, pageId: string): (e: React.Point
       if (!alreadySelected) state.select(nextSelection);
 
       const closureIds = anchorClosure(nextSelection, useCanvasStore.getState().doc.objects);
-      const origins: DragOrigin[] = [...closureIds]
-        .map((id) => useCanvasStore.getState().doc.objects[id])
-        .filter((o): o is SceneObject => Boolean(o))
-        .map((o) => ({ id: o.id, x: o.x, y: o.y }));
+      const origins = movableOrigins(closureIds);
+      // A locked object can be selected but not dragged.
+      if (origins.length === 0) return;
 
       const startMm = screenToPageMm(
         pageId,
@@ -214,25 +234,7 @@ export function useObjectDrag(objectId: string, pageId: string): (e: React.Point
         const dxMm = curMm.x - startMm.x;
         const dyMm = curMm.y - startMm.y;
 
-        const currentState = useCanvasStore.getState();
-        const api = currentState._api;
-        const owningPage = currentState.doc.pages.find((p) => p.id === pageId);
-        const orientation = owningPage?.orientation ?? 'portrait';
-        const paperSize = owningPage?.paperSize ?? 'A4';
-
-        const { x: adjX, y: adjY } = snapAdjustment(currentState, owningPage, objectId, origins, closureIds, dxMm, dyMm);
-        const { dx: clampedDx, dy: clampedDy } = computeCollectiveDelta(
-          origins,
-          currentState.doc.objects,
-          dxMm + adjX,
-          dyMm + adjY,
-          orientation,
-          paperSize
-        );
-
-        for (const origin of origins) {
-          api.patchRaw(origin.id, { x: origin.x + clampedDx, y: origin.y + clampedDy });
-        }
+        const { dx: clampedDx, dy: clampedDy } = moveOrigins(pageId, objectId, origins, closureIds, dxMm, dyMm);
         publishAlignmentGuides(pageId, origins.find((o) => o.id === objectId), clampedDx, clampedDy, closureIds);
       };
 

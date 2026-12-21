@@ -1,0 +1,61 @@
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.heading {
+  display: flex;
+  flex: 1 1 16rem;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  color: var(--color-ink);
+  font: var(--type-display-page-title);
+  letter-spacing: var(--tracking-display);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.summary {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-ink-tertiary);
+  font: var(--type-mono-meta);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.actions {
+  flex-wrap: wrap;
+  composes: endControls from './shared.module.css';
+}
+
+.stacked {
+  align-items: flex-end;
+}
+
+.stacked .heading {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+}
+
+.eyebrow {
+  composes: eyebrow from './shared.module.css';
+}
+
+.intro {
+  max-width: 60ch;
+  margin: 0;
+  color: var(--color-ink-subtle);
+  font: var(--type-body-default);
+}

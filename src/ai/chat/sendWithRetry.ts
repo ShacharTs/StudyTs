@@ -1,15 +1,14 @@
-// src/ai/chat/sendWithRetry.ts
 /** Re-sends one model request after a transient failure, waiting longer each time, until it works or the user stops it. */
 import { AiProviderError } from '@core/shared/aiTypes';
 
-/** Waits before retry 1, 2 and 3; every later retry waits the last value. */
-export const RETRY_DELAYS_MS = [3_000, 5_000, 10_000, 60_000];
+// Waits before retry 1, 2 and 3; every later retry waits the last value.
+const RETRY_DELAYS_MS = [3_000, 5_000, 10_000, 60_000];
 
 export const retryDelayMs = (retryNumber: number): number =>
   RETRY_DELAYS_MS[Math.min(retryNumber, RETRY_DELAYS_MS.length) - 1];
 
-/** Bad credentials or a malformed request fail the same way every time, so retrying only hides the real error. */
-export function isRetryable(err: unknown): boolean {
+// Bad credentials or a malformed request fail the same way every time, so retrying only hides the real error.
+function isRetryable(err: unknown): boolean {
   if (err instanceof AiProviderError) return err.category !== 'auth' && err.category !== 'bad-request';
   // A dropped connection, an interrupted stream or a timeout; the caller has already ruled out a user stop.
   return err instanceof DOMException || err instanceof TypeError;

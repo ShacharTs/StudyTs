@@ -7,6 +7,12 @@ export function announceContentChange(): void {
   for (const res of clients) res.write('data: changed\n\n');
 }
 
+// Ends every open stream so a shutdown does not wait on a browser tab that stays connected.
+export function closeContentChangeStreams(): void {
+  for (const res of clients) res.end();
+  clients.clear();
+}
+
 export function contentChangeStreamHandler(req: Request, res: Response): void {
   res.set({ 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
   res.flushHeaders();
