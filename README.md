@@ -20,6 +20,12 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
 </p>
 
+<p align="center">
+  <a href="docs/images/showcase/studyts-showcase.mp4"><img src="docs/images/showcase/studyts-showcase.gif" alt="StudyTs showcase: animated computer science lessons made by AI tools through the StudyTs MCP server" width="800"></a>
+  <br/>
+  <sub><a href="docs/images/showcase/studyts-showcase.mp4">Watch the full showcase video (32 s, with sound)</a></sub>
+</p>
+
 ## StudyTs MCP
 
 StudyTs is a desktop app for computer science courses. Its built-in **Model Context Protocol (MCP)** server lets Codex, Claude Code, Antigravity and Gemini CLI work with your StudyTs courses. Ask a connected AI to write a lecture, animate an algorithm or build a question bank from past exams.
